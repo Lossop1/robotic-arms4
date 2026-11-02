@@ -103,6 +103,8 @@ def main():
     ap.add_argument("--cycles", type=int, default=30)
     ap.add_argument("--mode", default="both", choices=["uni", "multi", "both"])
     ap.add_argument("--approach", type=float, default=3.0, help="趋近前先退到多远(度)")
+    ap.add_argument("--settle", type=float, default=0.6, help="停稳时间 s")
+    ap.add_argument("--tail", type=float, default=0.2, help="取样窗口 s")
     args = ap.parse_args()
 
     poses = [float(x) for x in args.poses.split(",")]
@@ -116,7 +118,7 @@ def main():
         rig.move(p - args.approach, 0.6)
         for _ in range(args.cycles):
             rig.move(p, 0.7)
-            vals.append(rig.settle_read())
+            vals.append(rig.settle_read(args.settle, args.tail))
             rig.move(p - args.approach, 0.6)
         uni[p] = stats(vals)
 
@@ -129,7 +131,7 @@ def main():
                 else:
                     rig.move(p + args.approach, 0.6)
                 rig.move(p, 0.7)
-                v = rig.settle_read()
+                v = rig.settle_read(args.settle, args.tail)
                 (up if k % 2 == 0 else dn).append(v)
             if up and dn:
                 multi[p] = dict(mean=statistics.fmean(up) - statistics.fmean(dn),
