@@ -7,7 +7,8 @@ Demo 1：伺服闭环对比（PD / PD+重力 / PD+重力+摩擦 / 计算力矩 C
  B 静态保持：在伸展位姿停住 2 s，只看稳态误差（这决定重力补偿有没有用）
  C 小阶跃：0.5° 位置阶跃（10 ms 斜坡），看闭环带宽/上升时间/超调
 
-注：Kp 是按 M_eff 最大位形整定的（最保守），所以大幅阶跃会打力矩饱和（72 N·m），
+注：Kp 是按 M_eff 最大位形整定的（最保守），所以大幅阶跃会打力矩饱和（0.9 × 额定力矩，
+    额定值见 config.ACTUATOR，其标度尚未标定，见 README「未决问题」1），
     这不是算法问题——快速大行程要么靠轨迹规划限速，要么靠力矩裕度。
 """
 from __future__ import annotations
@@ -29,7 +30,7 @@ from r4ctl.sim import Sim  # noqa: E402
 from r4ctl.traj import JointMove  # noqa: E402
 
 ch = chain()
-TAU_MAX = C.SAFETY["tau_margin"] * C.ACTUATOR["tau_cont"]
+TAU_MAX = C.SAFETY["tau_margin"] * C.ACTUATOR["tau_rated"]
 Q_START = np.radians([0.0, -45.0, 40.0, 0.0])
 Q_GOAL = np.radians([0.0, -20.0, 40.0, 0.0])
 MODES = ["pd", "pd_g", "pd_g_ff", "ctc"]
@@ -63,7 +64,8 @@ def run_track(mode):
 
 def main():
     print("== Demo 1: 伺服闭环对比 ==")
-    print(f"   饱和力矩 {TAU_MAX:.0f} N·m（{C.ACTUATOR['model']} S1 {C.ACTUATOR['tau_cont']:.0f} N·m × 0.9）")
+    print(f"   饱和力矩 {TAU_MAX:.0f} N·m（{C.ACTUATOR['model']}，"
+          f"额定 {C.ACTUATOR['tau_rated']:.0f} N·m × {C.SAFETY['tau_margin']}）")
 
     logs, res = {}, {}
     for mode in MODES:
