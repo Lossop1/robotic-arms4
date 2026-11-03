@@ -52,6 +52,8 @@ def main():
     ap.add_argument("--t", type=float, default=2.0)
     ap.add_argument("--law", default="all")
     ap.add_argument("--wn", type=float, default=8.0, help="目标带宽 Hz")
+    ap.add_argument("--mismatch", type=float, default=0.0,
+                    help="模型误差：被控对象质量/惯量相对标称的偏差比例（0.2 = 20%%）")
     args = ap.parse_args()
 
     from r4ctl import config as C
@@ -71,6 +73,11 @@ def main():
 
     for law in laws:
         model = mujoco.MjModel.from_xml_path(str(MJCF))
+        if args.mismatch != 0.0:
+            # 只改被控对象；控制器仍用 chain（标称模型）-> 制造模型误差
+            for b in range(model.nbody):
+                model.body_mass[b] *= (1.0 + args.mismatch)
+                model.body_inertia[b] *= (1.0 + args.mismatch)
         data = mujoco.MjData(model)
         # 把 position 执行器改成力矩执行器：gain=1, bias=0
         for i in range(model.nu):
