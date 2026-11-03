@@ -105,6 +105,17 @@ JOINTS = [
          v_max=3.0, a_max=15.0, j_max=100.0, zeta=1.0),
 ]
 
+# ===================================================================== 系统形态（已定）
+# 现场只有 CSP 位置模式：不发力矩前馈、不读力矩反馈、不做力控。
+# 目标是指令位置 -> 实际位置的精度；力矩只当量级用，按手册 100 N·m，不做标定。
+SYSTEM = dict(
+    mode="CSP",
+    torque_ff=False,
+    torque_feedback=False,
+    torque_reference_nm=100.0,
+    objective="position_accuracy",
+)
+
 # ===================================================================== 控制环
 CTL = dict(
     rate_hz=1000.0,
@@ -112,7 +123,6 @@ CTL = dict(
     cmd_delay_ms=1.0,
     gravity_ff=True,
     inertia_ff=False,
-    friction_ff=True,          # 摩擦占 26% 额定，前馈是必选项
     integral=False,
     kp_scale=1.0,
     kd_scale=1.0,

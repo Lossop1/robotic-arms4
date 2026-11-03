@@ -61,7 +61,9 @@ class Servo:
         e = q_des - q
         ed = qd_des - qd
         g = self.ch.gravity(q) if gravity else np.zeros(self.ch.n)
-        tf = self.friction_ff(qd_des) if C.CTL["friction_ff"] else np.zeros(self.ch.n)
+        # 摩擦项只属于"带力矩前馈"的两种律；现场跑的是 CSP 位置环，没有这一项
+        tf = (self.friction_ff(qd_des) if self.mode in ("pd_g_ff", "ctc")
+              else np.zeros(self.ch.n))
 
         if self.mode == "pd":
             tau = self.kp * e + self.kd * ed
