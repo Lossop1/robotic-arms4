@@ -69,7 +69,7 @@ def main():
     for i, (name, log) in enumerate(runs.items()):
         ax.plot(log["t"], np.degrees(log["q"][:, 1]), color=COLORS[i], lw=1.4, label=name)
     ax.axhline(deg(ch.q_min[1]), color="r", lw=0.8, ls=":",
-               label=f"J2 机械限位 {deg(ch.q_min[1]):.0f}°")
+               label=f"J2 软件限位 {deg(ch.q_min[1]):.0f}°")
     ax.axvspan(1.0, 1.4, color="0.85", alpha=0.5)
     ax.set_ylabel("J2 角度 (deg)")
     ax.set_xlabel("时间 (s)")
