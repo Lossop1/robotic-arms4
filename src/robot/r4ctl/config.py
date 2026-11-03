@@ -31,7 +31,12 @@ ACTUATOR = dict(
     counts_per_motor_rev=_U["counts_per_motor_rev"],
     counts_per_output_rev=_U["counts_per_output_rev"],
     deg_per_count=_U["deg_per_count"],
-    tau_rated=_R["torque_nm_datasheet"],       # 厂家额定 100 N·m（0x6076 读回 10，冲突待标定）
+    # 两个不同的量，不能混用：
+    #   tau_rated         数据手册的输出额定 100 N·m —— 只用于饱和限幅
+    #   tau_permille_base 0x6076 读回的 10 N·m     —— 驱动器的力矩单位是「‰ 额定」，
+    #                     换算分母必须是这个数（joint-test-result.json 的 units.torque_source）
+    tau_rated=_R["torque_nm_datasheet"],
+    tau_permille_base=_R["torque_nm"],
     torque_scale_unresolved=True,
     tau_unit="per-mille of rated",
     tau_max_permille=_R["max_torque_0x6072_permille"],
@@ -44,11 +49,12 @@ ACTUATOR = dict(
 # ===================================================================== 摩擦（实测）
 _F = JOINT_TEST["friction"]
 TAU_RATED = ACTUATOR["tau_rated"]
+TAU_PERMILLE_BASE = ACTUATOR["tau_permille_base"]
 
 
 def _permille_to_nm(p: float) -> float:
-    """per-mille 额定 → N·m"""
-    return p / 1000.0 * TAU_RATED
+    """per-mille → N·m。分母是 0x6076 读回值（10 N·m），不是数据手册的输出额定。"""
+    return p / 1000.0 * TAU_PERMILLE_BASE
 
 
 FRICTION_MODEL = dict(
