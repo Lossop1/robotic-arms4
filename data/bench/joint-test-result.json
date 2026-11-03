@@ -25,7 +25,9 @@
     "torque_nm": 10.0,
     "max_torque_0x6072_permille": 1000,
     "max_speed_0x6080_counts_s": 841045,
-    "max_speed_deg_s": 110.0,
+    "max_speed_deg_s": 660.0,
+    "max_speed_rpm": 110.0,
+    "max_speed_note": "0x6080 读回 841045 counts/s ÷ 458752 counts/rev × 360 = 660 °/s = 110 rpm。原记录把 110 rpm 误写进 deg/s 字段，2026-11-03 按上述算式修正（与厂家空载 105 rpm 相符）。",
     "modes_0x6502": 896,
     "modes": [
       "CSP(8)",
