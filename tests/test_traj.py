@@ -64,7 +64,7 @@ for t in np.linspace(0, mv.T, 400):
     p = TR.IK.fk(q)
     p_ref = p0 + (p1 - p0) * s
     maxdev = max(maxdev, float(np.linalg.norm(p - p_ref)))
-print(f"  路径跟踪最大偏差(纯几何插值) {maxdev*1e6:.2f} µm")
+print(f"  路径跟踪最大偏差(纯几何插值) {maxdev*1e6:.2f} um")
 print(f"  末端起点 {np.round(TR.IK.fk(mv.qs[0])*1000,2)} mm，终点 {np.round(TR.IK.fk(mv.qs[-1])*1000,2)} mm")
 
 print("\n== 笛卡尔圆弧 ==")
