@@ -1,8 +1,8 @@
 # -*- coding: utf-8 -*-
 """
-一键跑完全部 demo + 自检，汇总成 out/report.json 并在终端打印指标表。
+一键跑完全部 demo + 自检，把三个 demo 的输出合并成 out/demo_output.txt 并在终端打印指标表。
 
-    python demos/run_all.py
+    python src/robot/demos/run_all.py
 """
 from __future__ import annotations
 
@@ -12,9 +12,10 @@ import sys
 import time
 from pathlib import Path
 
-ROOT = Path(__file__).resolve().parents[1]
+HERE = Path(__file__).resolve()
+ROOT = HERE.parents[3]                      # 仓库根：src/robot/demos/run_all.py -> 上四层
 OUT = ROOT / "out"
-sys.path.insert(0, str(ROOT))
+sys.path.insert(0, str(HERE.parents[1]))    # src/robot，供 `import r4ctl`
 
 
 def run_script(path):
@@ -42,8 +43,8 @@ def main():
 
     print("\n【Demo】")
     texts = {}
-    for f in ("demos/demo1_servo.py", "demos/demo2_cartesian.py", "demos/demo3_gravity.py"):
-        texts[f] = run_script(ROOT / f)
+    for f in ("demo1_servo.py", "demo2_cartesian.py", "demo3_gravity.py"):
+        texts[f] = run_script(HERE.parent / f)
 
     (OUT / "demo_output.txt").write_text("\n\n".join(texts.values()), encoding="utf-8")
     print(f"最后更新: {time.strftime('%Y-%m-%d %H:%M:%S')}")

@@ -16,7 +16,7 @@ from PIL import Image
 
 ROOT = Path(__file__).resolve().parents[1]
 URDF_DIR = ROOT / "data" / "models" / "r4_urdf"
-sys.path.insert(0, str(ROOT))
+sys.path.insert(0, str(ROOT / "src" / "robot"))
 
 from r4ctl.model import chain  # noqa: E402
 

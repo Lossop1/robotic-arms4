@@ -26,7 +26,7 @@ if "--version" in sys.argv[1:]:
 
 URDF_DIR = ROOT / "data" / "models" / "r4_urdf"
 OUT = ROOT / "tools" / "viewer"
-sys.path.insert(0, str(ROOT))
+sys.path.insert(0, str(ROOT / "src" / "robot"))
 
 from r4ctl import ik as IK  # noqa: E402
 from r4ctl.model import chain  # noqa: E402

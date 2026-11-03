@@ -17,9 +17,10 @@ from pathlib import Path
 import numpy as np
 from PIL import Image, ImageDraw, ImageFont
 
-ROOT = Path(__file__).resolve().parents[1]
-sys.path.insert(0, str(ROOT))
-sys.path.insert(0, str(ROOT / "tools"))
+HERE = Path(__file__).resolve()
+REPO = HERE.parents[3]                       # 仓库根
+sys.path.insert(0, str(HERE.parents[1]))     # src/robot，供 `import r4ctl`
+sys.path.insert(0, str(REPO / "tools"))      # 供 `import animate`
 
 from animate import Scene, frames_to_gif  # noqa: E402
 
@@ -29,7 +30,7 @@ from r4ctl.servo import Servo  # noqa: E402
 from r4ctl.sim import Sim  # noqa: E402
 from r4ctl.traj import CartesianMove, JointMove, circle, line  # noqa: E402
 
-OUT = ROOT / "out"
+OUT = REPO / "out"
 OUT.mkdir(exist_ok=True)
 ch = chain()
 
