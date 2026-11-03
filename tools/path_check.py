@@ -90,6 +90,29 @@ def main():
         print(f"{r['name']:22s}{r['fail']:7d}{r['jumps']:9d}{mx:>22s}"
               f"{r['sm'].max():13.2f}{r['fk_err'].max() if len(r['fk_err']) else 0:15.2f}")
 
+    # 原始数据落 CSV，供手工核对
+    import csv
+    outp = ROOT / 'data' / 'bench' / 'path_check.csv'
+    with open(outp, 'w', newline='', encoding='utf-8') as f:
+        w = csv.writer(f)
+        w.writerow(['path', 'k', 'px_mm', 'py_mm', 'pz_mm',
+                    'q1_deg', 'q2_deg', 'q3_deg', 'q4_deg',
+                    'dq1_deg', 'dq2_deg', 'dq3_deg', 'dq4_deg',
+                    'fk_err_mm', 'singular'])
+        for r_ in results:
+            for i, (k_, p_, q_, _, sm_) in enumerate(r_['rows']):
+                if q_ is None:
+                    w.writerow([r_['name'], k_, *[round(v*1000, 3) for v in p_],
+                                '', '', '', '', '', '', '', '', '', '', ''])
+                    continue
+                dd = r_['dq'][i]
+                fk_e = np.linalg.norm(p_ - tcp_of(q_)) * 1000
+                w.writerow([r_['name'], k_, *[round(v*1000, 3) for v in p_],
+                            *[round(v, 6) for v in np.degrees(q_)],
+                            *[('' if not np.isfinite(x) else round(x, 6)) for x in dd],
+                            round(fk_e, 6), round(float(sm_), 6)])
+    print('CSV ->', outp)
+
     # 画关节角曲线
     import matplotlib
     matplotlib.use("Agg")
