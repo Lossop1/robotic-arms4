@@ -12,7 +12,7 @@ python tools/validate_urdf.py --deep
 python src/robot/demos/run_all.py
 ```
 
-任一失败不提交。
+任一失败不提交。门禁清单与判据以 README 第 5 节为准（`run_all` 已包含前三项）。
 
 ## 目录
 
