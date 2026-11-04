@@ -35,6 +35,55 @@ python tools/export_viewer.py          # 然后双击 tools/viewer/index.html
 
 Windows 控制台先 `chcp 65001` 并设 `PYTHONIOENCODING=utf-8`，否则中文乱码、`µ` 类字符直接崩。
 
+## 台架跑一遍的流程
+
+全部在香橙派上（`python tools/opssh.py --file <脚本>` 可从本机远程跑）。前提：`enp49s0` 有载波、关节已固定。
+
+**1. 扫码**（确认几台、身份一致）
+
+```
+sudo ~/ethercat-master/build/apps/diagnose_slave/emaster-scan enp49s0
+```
+
+期望：`slaves=N`，每台 `vendor=0x000C0B00 product=0x00080117 revision=0x00000001`。
+
+**2. 起主站**（外部设点模式；`timeout 180` 是保险，到点自己停）
+
+```
+sudo pkill -INT -f 'emaster-master --config-dir'; sleep 1.5; sudo rm -f /tmp/emaster-*.sock
+sudo env EMASTER_SETPOINT=1 setsid nohup timeout 180 \
+  ~/ethercat-master/build/apps/master/emaster-master \
+  --config-dir ~/bench-runtime-lz --deployment arm3-idle > /tmp/arm3-idle.log 2>&1 &
+```
+
+等两个 socket 出现：`/tmp/emaster-arm3-idle.sock`、`/tmp/emaster-arm3-idle-sp.sock`。
+
+**3. 查状态**（未使能）
+
+```
+python3 - <<'PY'
+import socket; s=socket.socket(socket.AF_UNIX,socket.SOCK_STREAM); s.settimeout(3)
+s.connect('/tmp/emaster-arm3-idle.sock'); s.sendall(b'status\n'); print(s.recv(16384).decode())
+PY
+```
+
+期望：`state=3 enabled=0 wkc=N/N`，每轴 `why=disabled`。
+
+**4. 使能并保持**（不动；先用状态里的 `pos` 当目标）
+
+```
+python3 ~/ethercat-master/tools/setpoint_send.py --deployment arm3-idle \
+  --hold <pos1> <pos2> <pos3> --hz 200 --duration 3
+```
+
+期望：`state=4 enabled=1`，状态字 `0x1237`，跑完位置与开始时相同（漂移 < 0.001°）。
+
+**5. 动**：同一条通道，目标 = 当前位置 ± 角度 × 455.11（`16384 × 28 / 360`，counts/度），200 Hz 发。启动前主站拒收"离当前位置太远"的目标（`external_target_max_offset`，现在 180°）。
+
+**6. 关**：`sudo pkill -INT -f 'emaster-master --config-dir'`，日志应出现"已安全停止并恢复 INIT"。
+
+**三条硬约束**：设点停发超过 200 ms 会标 `why=timeout`；驱动器任何失能（含故障）都没有刹车兜底；`0x607D` 是 ±2e9，等于没设，软限位只在客户端（`tools/bench_arm.py`）。
+
 ## 现在能用
 
 现场只跑 CSP 位置模式：不发力矩前馈、不读力矩反馈、不做力控。目标是**位置准**。
