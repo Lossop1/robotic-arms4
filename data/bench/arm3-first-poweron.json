@@ -1,0 +1,42 @@
+{
+  "schema": "arm-bench-first-poweron/1",
+  "date": "2026-11-04",
+  "rig": "orangepi6plus + SOEM 1 ms DC, enp49s0, 3 × LZ (0x000C0B00 / 0x00080117 rev1), 关节躺地空载",
+  "deployment": "arm3-idle（从 orangepi-bench-triple-30deg 复制，去掉运动配置）",
+  "hold_3s": {
+    "state": 4,
+    "enabled": 1,
+    "status_words": ["0x1237", "0x1237", "0x1237"],
+    "mode": 8,
+    "wkc": "9/9",
+    "no_frame": 0,
+    "rejected": 0,
+    "deadline_missed": 0,
+    "setpoint_records": 600,
+    "setpoint_hz": 200.0,
+    "bus_v": 48.4,
+    "current_ma": [11, 5, -4],
+    "torque_permille": [-33, -3, -7],
+    "drift_deg": [0.0, 0.0, 0.0008]
+  },
+  "jog_plus8": {
+    "start_counts": [55986, 396042, 458717],
+    "end_counts": [66382, 406302, 468876],
+    "travel_deg": [8.158, 8.051, 7.972],
+    "max_follow_err_deg": 0.695,
+    "max_follow_err_axis": 2
+  },
+  "jog_minus8": {
+    "start_counts": [66386, 406299, 468867],
+    "end_counts": [56115, 396020, 458629],
+    "travel_deg": [-8.06, -8.066, -8.034],
+    "max_follow_err_deg": 0.723,
+    "max_follow_err_axis": 2,
+    "return_residual_counts": [129, -22, -88],
+    "return_residual_deg": [0.101, -0.017, -0.069],
+    "cycles": 1,
+    "note": "单次往返，不能当齿隙结论；单轴台架那次 20 次测得 121 mdeg"
+  },
+  "hardware_note": "原 4 台中的第 2 台 0x6080=764586（600 °/s），其余 841045（660 °/s），已拆下；现三台参数一致",
+  "source": "现场 SSH 实测，主站报告 runtime/reports/arm3-idle-latest.json"
+}
