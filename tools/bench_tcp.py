@@ -28,6 +28,7 @@ import argparse
 import math
 import os
 import socket
+import struct
 import sys
 import threading
 import time
@@ -37,12 +38,27 @@ EMASTER = Path(os.environ.get("EMASTER_SRC", "/home/orangepi/ethercat-master"))
 sys.path.insert(0, str(EMASTER / "tools"))
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 try:
-    from setpoint_send import encode_record  # noqa: E402
+    from setpoint_send import encode_record as _setpoint_send  # noqa: E402
 except ImportError:
-    encode_record = None
+    _setpoint_send = None
 import tcp_ik as T  # noqa: E402
 
 COUNTS_PER_DEG = 16384 * 28 / 360.0
+
+# 主站 wire.h 的记录格式（与 tools/setpoint_send.py 相同）；没有主站源码时用它打包。
+_HEADER = struct.Struct("<2sBBHHQQ")
+_AXIS = struct.Struct("<bBHiiiii")
+
+
+def encode_record(seq, ts_ns, axes, mode=8):        # noqa: F811
+    """本地实现，签名与 setpoint_send.encode_record 一致。"""
+    rec = _HEADER.pack(b"ES", 1, 0, _HEADER.size + _AXIS.size * len(axes), len(axes), seq, ts_ns)
+    return rec + b"".join(_AXIS.pack(mode, 0, 0, q, dq, tau, kp, kd)
+                          for q, dq, tau, kp, kd in axes)
+
+
+if _setpoint_send is not None:                      # 有主站源码时优先用它的实现
+    encode_record = _setpoint_send
 
 
 class State:
@@ -55,11 +71,18 @@ class State:
         self.msg = ""
 
 
+def tcp_on():
+    return os.environ.get("BENCH_TCP_TRANSPORT") == "tcp"
+
+
 def cmd(sock_path, text, timeout=1.0):
-    s = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+    s = socket.socket(socket.AF_INET if tcp_on() else socket.AF_UNIX, socket.SOCK_STREAM)
     s.settimeout(timeout)
     try:
-        s.connect(sock_path)
+        if tcp_on():
+            s.connect(("127.0.0.1", int(os.environ.get("BENCH_TCP_CMD_PORT", "47800"))))
+        else:
+            s.connect(sock_path)
         s.sendall((text + "\n").encode())
         buf = b""
         while not buf.endswith(b"\n"):
@@ -126,6 +149,9 @@ def main():
     ap.add_argument("--offset", default="0,0,0,0", help="各轴零位偏差（度）")
     ap.add_argument("--follow-err-mm", type=float, default=5.0)
     ap.add_argument("--dry-run", action="store_true")
+    ap.add_argument("--transport", choices=["unix", "tcp"], default="unix")
+    ap.add_argument("--cmd-port", type=int, default=47800)
+    ap.add_argument("--sp-port", type=int, default=47801)
     args = ap.parse_args()
 
     n = args.axes
@@ -141,12 +167,18 @@ def main():
     if args.dry_run:
         return dry_run(args, n, counts_of, q_of_counts)
 
-    if not args.deployment or encode_record is None:
-        print("需要 --deployment，且主站源码里有 tools/setpoint_send.py", file=sys.stderr)
+    if args.transport == "unix" and not args.deployment:
+        print("unix 传输需要 --deployment", file=sys.stderr)
         return 2
-    cmd_sock = f"/tmp/emaster-{args.deployment}.sock"
-    sp_sock = f"/tmp/emaster-{args.deployment}-sp.sock"
-    if not Path(sp_sock).exists():
+    if args.transport == "tcp":
+        os.environ["BENCH_TCP_TRANSPORT"] = "tcp"
+        os.environ["BENCH_TCP_CMD_PORT"] = str(args.cmd_port)
+        cmd_sock = "127.0.0.1"
+        sp_sock = "127.0.0.1"
+    else:
+        cmd_sock = f"/tmp/emaster-{args.deployment}.sock"
+        sp_sock = f"/tmp/emaster-{args.deployment}-sp.sock"
+    if args.transport == "unix" and not Path(sp_sock).exists():
         print(f"设点口不存在：{sp_sock}", file=sys.stderr)
         return 2
 
@@ -187,8 +219,9 @@ def main():
 
     threading.Thread(target=stdin_loop, daemon=True).start()
 
-    sp = socket.socket(socket.AF_UNIX, socket.SOCK_SEQPACKET)
-    sp.connect(sp_sock)
+    sp = socket.socket(socket.AF_INET if args.transport == "tcp" else socket.AF_UNIX,
+                       socket.SOCK_STREAM if args.transport == "tcp" else socket.SOCK_SEQPACKET)
+    sp.connect(("127.0.0.1", args.sp_port) if args.transport == "tcp" else sp_sock)
     dt = 1.0 / args.hz
     t0 = time.monotonic()
     q_cmd = list(st.q_deg)
