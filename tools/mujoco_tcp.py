@@ -15,7 +15,7 @@
         home                   目标回到当前末端
         status                 打印一次状态
         quit                   退出
-  2) 键盘（可选）：W/S/A/D/Q/E 按住连续移动（按当前视角分解）
+  2) 键盘（可选）：W/S=Z±，A/D=Y±，Q/E=X∓/+，R/F=roll±，全部固定在底座坐标系
 
 用法:
   python tools/mujoco_tcp.py             # 窗口 + 终端命令
@@ -85,7 +85,8 @@ class Ctl:
 
 
 class Keys:
-    VK = {"a": 0x41, "d": 0x44, "w": 0x57, "s": 0x53, "q": 0x51, "e": 0x45}
+    VK = {"a": 0x41, "d": 0x44, "w": 0x57, "s": 0x53, "q": 0x51, "e": 0x45,
+          "r": 0x52, "f": 0x46}
 
     def __init__(self):
         try:
@@ -287,16 +288,18 @@ def main():
             now = time.perf_counter()
             dt = now - last_t
             last_t = now
-            az = math.radians(viewer.cam.azimuth)
-            fwd = np.array([-math.sin(az), math.cos(az), 0.0])
-            right = np.array([math.cos(az), math.sin(az), 0.0])
+            # 键位固定在底座坐标系，与视角无关：
+            #   W/S = Z±  A/D = Y±（A 往左）  Q/E = X∓/X+（E 往前，即臂伸出方向）  R/F = roll±
+            step = ctl.rate * dt
             with ctl.lock:
-                if keys.down("w"): ctl.p += fwd * ctl.rate * dt
-                if keys.down("s"): ctl.p -= fwd * ctl.rate * dt
-                if keys.down("a"): ctl.p -= right * ctl.rate * dt
-                if keys.down("d"): ctl.p += right * ctl.rate * dt
-                if keys.down("q"): ctl.p[2] -= ctl.rate * dt
-                if keys.down("e"): ctl.p[2] += ctl.rate * dt
+                if keys.down("w"): ctl.p[2] += step
+                if keys.down("s"): ctl.p[2] -= step
+                if keys.down("a"): ctl.p[1] += step
+                if keys.down("d"): ctl.p[1] -= step
+                if keys.down("q"): ctl.p[0] -= step
+                if keys.down("e"): ctl.p[0] += step
+                if keys.down("r"): ctl.roll += math.radians(30.0) * dt
+                if keys.down("f"): ctl.roll -= math.radians(30.0) * dt
 
             with ctl.lock:
                 kp_new = ctl.kp_wanted
