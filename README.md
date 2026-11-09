@@ -27,6 +27,8 @@
 pip install cadquery trimesh numpy scipy vtk fast-simplification matplotlib Pillow paramiko
 
 python src/robot/demos/run_all.py      # 三组自检 + 三个 demo，图在 out/，约 40 s
+python tests/test_tcp_ik.py            # 纯 Python 逆解 vs r4ctl，2973 位形，3 s
+python tests/test_arm_control.py       # 状态机 / jog / 回零 / 限位开关，假主站，15 s
 python tools/validate_urdf.py --deep   # 几何/惯量 vs STEP，约 35 s
 python tools/export_viewer.py          # 然后双击 tools/viewer/index.html
 ```
