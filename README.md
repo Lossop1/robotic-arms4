@@ -157,6 +157,7 @@ python3 arm_control.py --deployment <三轴部署> rel --dx 10 --dz -5  # 底座
 
 ## 约定
 
+- **一条测试记录 = CSV + sidecar**：逐拍 CSV 只装数据，配置放同名 `.meta.json`（设备/部署/拓扑/从站、每轴驱动器参数、轨迹与速度、零点、软件版本、时间）。`bench_capture.py` 现在会自动写 sidecar；手工跑的要补。
 - **测试必须落盘**：每次真机测试都要有逐拍 CSV。跑法：
   `python3 ~/arm-tools/bench_capture.py --deployment <部署> --kind {quad45,base20,j1_180} --out /tmp/x.csv`，
   再用 `python tools/fetch_bench.py /tmp/x.csv data/bench/x_<日期>.csv` 拉回仓库。

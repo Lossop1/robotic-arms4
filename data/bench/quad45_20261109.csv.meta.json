@@ -1,0 +1,29 @@
+{
+  "date": "2026-11-09 14:54",
+  "host": "orangepi6plus",
+  "deployment": "arm4-idle",
+  "topology": "bench-quad-slave（4 从站，全 cyberbeast.isvd90rc-300b-100-70.rev1）",
+  "axes": 4,
+  "kind": "quad45",
+  "speed_deg_s": 15.0,
+  "counts_per_deg": 455.1111,
+  "start_pos_counts": [79117, 409834, 2508, 431],
+  "rows": 1200,
+  "csv": "quad45_20261109.csv",
+  "params": {
+    "input_mode_0x2002_1": [5, 5, 5, 5],
+    "mode_set_0x6060": [8, 8, 8, 8],
+    "vel_limit_0x6080": [841045, 841045, 841045, 764586],
+    "vel_ramp_0x60C5": [245760, 245760, 245760, 245760],
+    "max_profile_vel_0x607F": [16384, 16384, 16384, 16384],
+    "gear_0x6091_1": [28, 28, 28, 28],
+    "rated_torque_0x6076": [10000, 10000, 10000, 10000],
+    "max_torque_0x6072": [1000, 1000, 1000, 1000],
+    "vel_kp_0x2008_1": [10, 10, 10, 10],
+    "pos_kp_0x2008_4": [2000, 2000, 2000, 2000],
+    "pos_ki_0x2008_5": [0, 0, 0, 0]
+  },
+  "params_source": "同日参数对比实测（非采集当时逐条重读），事后补录",
+  "software": "tools/bench_capture.py @ commit 4773762（j1_180 分支当时写死 90，quad45 用 --speed）",
+  "note": "事后补制的 sidecar：采集当时脚本还没有自动写 meta，配置与起点取自同日实测记录"
+}

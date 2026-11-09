@@ -1,0 +1,30 @@
+{
+  "date": "2026-11-09 14:54",
+  "host": "orangepi6plus",
+  "deployment": "arm4-idle",
+  "topology": "bench-quad-slave（4 从站）",
+  "axes": 4,
+  "kind": "base20",
+  "command": "底座坐标 +X 20 mm、-Z 10 mm",
+  "speed_deg_s": 15.0,
+  "counts_per_deg": 455.1111,
+  "start_pos_counts": [79111, 409760, 2588, 371],
+  "temp_zero_deg": [62.086, 321.519, 1.916, 0.338],
+  "zero_note": "临时零点 = 采集时的位形；不是机械零位",
+  "rows": 59,
+  "csv": "base20_20261109.csv",
+  "params": {
+    "input_mode_0x2002_1": [5, 5, 5, 5],
+    "mode_set_0x6060": [8, 8, 8, 8],
+    "vel_limit_0x6080": [841045, 841045, 841045, 764586],
+    "vel_ramp_0x60C5": [245760, 245760, 245760, 245760],
+    "max_profile_vel_0x607F": [16384, 16384, 16384, 16384],
+    "gear_0x6091_1": [28, 28, 28, 28],
+    "vel_kp_0x2008_1": [10, 10, 10, 10],
+    "pos_kp_0x2008_4": [2000, 2000, 2000, 2000],
+    "pos_ki_0x2008_5": [0, 0, 0, 0]
+  },
+  "params_source": "同日参数对比实测，事后补录",
+  "software": "tools/bench_capture.py @ commit 4773762",
+  "note": "事后补制的 sidecar；臂未装配，末端坐标是模型推算"
+}

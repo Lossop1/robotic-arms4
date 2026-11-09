@@ -1,0 +1,28 @@
+{
+  "date": "2026-11-09 14:54",
+  "host": "orangepi6plus",
+  "deployment": "arm4-idle",
+  "topology": "bench-quad-slave（4 从站）",
+  "axes": 4,
+  "kind": "j1_180",
+  "speed_deg_s": 90.0,
+  "speed_note": "当时 j1_180 分支把 90 °/s 写死了，没有走 --speed；这正是用户观察到“很快”的那一段。已在 commit 之后改为跟随 --speed（默认 15）",
+  "counts_per_deg": 455.1111,
+  "start_pos_counts": [79112, 415457, -904, 382],
+  "rows": 800,
+  "csv": "j1_180_90degs_20261109.csv",
+  "params": {
+    "input_mode_0x2002_1": [5, 5, 5, 5],
+    "mode_set_0x6060": [8, 8, 8, 8],
+    "vel_limit_0x6080": [841045, 841045, 841045, 764586],
+    "vel_ramp_0x60C5": [245760, 245760, 245760, 245760],
+    "max_profile_vel_0x607F": [16384, 16384, 16384, 16384],
+    "gear_0x6091_1": [28, 28, 28, 28],
+    "vel_kp_0x2008_1": [10, 10, 10, 10],
+    "pos_kp_0x2008_4": [2000, 2000, 2000, 2000],
+    "pos_ki_0x2008_5": [0, 0, 0, 0]
+  },
+  "params_source": "同日参数对比实测，事后补录",
+  "software": "tools/bench_capture.py @ commit 4773762",
+  "note": "事后补制的 sidecar"
+}

@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import argparse
 import csv
+import json
 import math
 import socket
 import sys
@@ -23,6 +24,43 @@ from setpoint_send import encode_record  # noqa: E402
 CPD = 16384 * 28 / 360.0
 HZ = 200.0
 DT = 1.0 / HZ
+
+# 一条测试记录该带的配置项：驱动器参数（逐轴读回）
+PARAMS = [
+    ('0x2002', 1, 'input_mode'),
+    ('0x6060', 0, 'mode_set'),
+    ('0x6080', 0, 'vel_limit_counts_s'),
+    ('0x60C5', 0, 'vel_ramp_counts_s2'),
+    ('0x607F', 0, 'max_profile_vel_counts_s'),
+    ('0x6091', 1, 'gear_ratio'),
+    ('0x6076', 0, 'rated_torque'),
+    ('0x6072', 0, 'max_torque'),
+    ('0x2008', 1, 'vel_kp'),
+    ('0x2008', 4, 'pos_kp'),
+    ('0x2008', 5, 'pos_ki'),
+]
+
+
+def read_param(cmd_sock, slave, idx, sub):
+    s = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+    s.settimeout(2)
+    try:
+        s.connect(cmd_sock)
+        s.sendall(('sdo_read %d %s %d\n' % (slave, idx, sub)).encode())
+        r = s.recv(4096).decode('utf-8', 'replace')
+    finally:
+        s.close()
+    for kv in r.split(','):
+        if kv.startswith('u='):
+            return kv[2:]
+    return '?'
+
+
+def collect_params(cmd_sock, n):
+    out = {}
+    for idx, sub, name in PARAMS:
+        out[name] = [read_param(cmd_sock, i, idx, sub) for i in range(1, n + 1)]
+    return out
 
 
 def status(cmd_sock):
@@ -147,6 +185,22 @@ def main():
         drive(target_of, max(0.1, dq / args.speed), 'base20')
 
     sp.close()
+
+    meta = dict(
+        date=time.strftime('%Y-%m-%d %H:%M:%S'),
+        host=socket.gethostname(),
+        deployment=args.deployment,
+        axes=n,
+        kind=args.kind,
+        speed_deg_s=args.speed,
+        counts_per_deg=CPD,
+        start_pos_counts=base,
+        params=collect_params(cmd_sock, n),
+        csv=args.out,
+        rows=len(rows),
+    )
+    with open(args.out + '.meta.json', 'w', encoding='utf-8') as f:
+        json.dump(meta, f, ensure_ascii=False, indent=2)
 
     with open(args.out, 'w', newline='', encoding='utf-8') as f:
         w = csv.writer(f)
