@@ -62,6 +62,32 @@ try:
 
     vals = arm.home("datum")
     print("零位读数:", vals)
+
+    # 单轴点动：装配前唯一有物理意义的动作
+    got = arm.jog(1, 1.0, 0.3)
+    print(f"jog J1 +1.0° -> {got:+.3f}°")
+    if abs(got - 1.0) > 0.2:
+        print(f"FAIL: jog 偏差 {got - 1.0:+.3f}°")
+        rc = 1
+
+    # 单轴点动越界要拒绝
+    try:
+        arm.jog(4, 1.0, 0.2)
+        print("FAIL: 第 4 轴居然能动")
+        rc = 1
+    except SystemExit:
+        print("第 4 轴越界已拒绝（预期）")
+
+    # 未标零不启用软限位；给了 offset 才启用
+    if arm.guard.use_limits:
+        print("FAIL: 未标零却启用了软限位")
+        rc = 1
+    homed = AC.Arm(axes=3, transport="tcp", offset=[1.0, 0.0, 0.0], verbose=False)
+    if not homed.guard.use_limits:
+        print("FAIL: 给了 offset 却没启用软限位")
+        rc = 1
+    else:
+        print("软限位开关：未标零关闭 / 标零启用（预期）")
 finally:
     try:
         arm.power_off()

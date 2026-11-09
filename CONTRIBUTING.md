@@ -8,6 +8,8 @@
 python tests/test_model.py
 python tests/test_ik.py
 python tests/test_traj.py
+python tests/test_tcp_ik.py
+python tests/test_arm_control.py
 python tools/validate_urdf.py --deep
 python src/robot/demos/run_all.py
 ```
