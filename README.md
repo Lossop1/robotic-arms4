@@ -157,7 +157,10 @@ python3 arm_control.py --deployment <三轴部署> rel --dx 10 --dz -5  # 底座
 
 ## 约定
 
-- **测试必须落盘**：每次在真机上跑的测试，结果写 `data/bench/*.json`（汇总）或 CSV（逐拍），再写进本文件第 4 节。没有落盘的数据视为没有发生——2026-11-09 有一批测试只在终端里丢掉了，事后补录进 `quad-axis-tests.json` 时逐拍数据已经丢失。
+- **测试必须落盘**：每次真机测试都要有逐拍 CSV。跑法：
+  `python3 ~/arm-tools/bench_capture.py --deployment <部署> --kind {quad45,base20,j1_180} --out /tmp/x.csv`，
+  再用 `python tools/fetch_bench.py /tmp/x.csv data/bench/x_<日期>.csv` 拉回仓库。
+  2026-11-09 第一批测试只在终端里丢掉过，逐拍数据已不可恢复：`quad45_20261109.csv`、`j1_180_20261109.csv`、`base20_20261109.csv` 是重跑后的。
 
 - 唯一说明书就是本文件；改动并入对应小节，不新建 md。
 - 目录按角色入桶：`src/ tests/ tools/ data/ external/`；路径从仓库根派生，不写死。
