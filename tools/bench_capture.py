@@ -86,10 +86,10 @@ def main():
         time.sleep(0.005)
 
     if args.kind == 'quad45':
-        plan = [(+45.0, 15.0), (-45.0, 15.0)]
+        plan = [(+45.0, args.speed), (-45.0, args.speed)]
         base = list(pos)
     elif args.kind == 'j1_180':
-        plan = [(+180.0, 90.0), (-180.0, 90.0)]
+        plan = [(+180.0, args.speed), (-180.0, args.speed)]
         base = list(pos)
     else:
         plan = None
