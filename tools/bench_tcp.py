@@ -127,6 +127,8 @@ def apply_line(st, line, n):
             return f"目标 {st.p[0]:+.1f} {st.p[1]:+.1f} {st.p[2]:+.1f} mm"
         if c == "roll" and len(parts) == 2:
             st.roll = float(parts[1])
+            if n < 4:
+                return f"roll {st.roll:+.1f}°（第 4 轴未接，不生效）"
             return f"roll {st.roll:+.1f}°"
         if c in ("quit", "exit"):
             st.stop = True

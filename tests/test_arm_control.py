@@ -32,6 +32,9 @@ time.sleep(2.0)
 import arm_control as AC  # noqa: E402
 
 arm = AC.Arm(axes=3, transport="tcp", estop_file=None)
+# 假主站是 20 ms 一阶环节，Windows 上偶发调度抖动会把跟随误差顶到 2°；
+# 这个自检要验的是状态机与动作，不是保护阈值，所以放宽到 5°。
+arm.guard.follow = 5.0 * AC.CPD
 rc = 0
 try:
     st = arm.status()

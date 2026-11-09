@@ -246,6 +246,8 @@ class Arm:
 
     # ------------------------------------------------------------ 零位 / 方向
     def home(self, kind="datum", axis=1, speed_deg_s=0.5, stall_deg=8.0, backoff_deg=1.0):
+        if axis > self.n:
+            raise SystemExit(f"第 {axis} 轴不在这台机器上（当前 {self.n} 轴）")
         st = self.status()
         if kind == "datum":
             q = self.joints(st["pos"])
@@ -298,6 +300,9 @@ class Arm:
 
     # ------------------------------------------------------------ 底座系移动
     def _goto_tcp(self, p_mm, roll_deg, seconds):
+        if self.n < 4 and abs(roll_deg) > 1e-9:
+            print(f"注意：本机 {self.n} 轴，第 4 轴（工具滚转）未接，roll={roll_deg:+.1f}° 被忽略")
+            roll_deg = 0.0
         st = self.status()
         q_cur = self.joints(st["pos"]) + [0.0] * max(0, 4 - self.n)
         q_ref = [math.radians(v) for v in q_cur]
