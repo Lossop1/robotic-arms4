@@ -92,6 +92,7 @@ python3 ~/ethercat-master/tools/setpoint_send.py --deployment arm3-idle \
 python3 arm_control.py --deployment <三轴部署> status
 python3 arm_control.py --deployment <三轴部署> power-on      # 等 state=4 且 enabled=1
 python3 arm_control.py --deployment <三轴部署> hold --seconds 3
+python3 arm_control.py --deployment <三轴部署> jog --axis 1 --deg 2   # 单轴点动（没装配时只能这样动）
 python3 arm_control.py --deployment <三轴部署> dircheck      # 逐轴 ±2°，判方向对不对
 python3 arm_control.py --deployment <三轴部署> home --kind datum   # 摆到基准位，读零位读数
 python3 arm_control.py --deployment <三轴部署> abs 350 0 450        # 底座系给点
@@ -103,6 +104,7 @@ python3 arm_control.py --deployment <三轴部署> rel --dx 10 --dz -5  # 底座
 - `dircheck` 报“方向相反”的轴，把它的 `--sign` 改成 `-1`；三个轴都一致之前不要跑 `abs`。
 - `home --kind datum` 只记录，不改任何东西；`--kind stall` 是慢速顶机械端再退 1°，没有基准工装时用。
 - 软件急停：任何动作期间，建一个 `/tmp/arm-estop`（或 `--estop-file` 指定的文件）即停，删掉恢复。
+- **没标零之前软限位不生效**（counts/455.11 得到的绝对角没有物理意义，比下去必然误报）：只有跟随误差、停滞、目标突变三个保护；标零或加 `--homed` 后才检查限位。
 
 **离线自检**（不需要硬件）：`python tests/test_arm_control.py` 起假主站把上面全跑一遍，判据是使能成功、保持漂移 0、相对移动 20 mm 误差 < 2 mm、三轴方向一致。
 

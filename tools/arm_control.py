@@ -49,8 +49,10 @@ def encode_record(seq, ts_ns, axes, mode=8):
 class Guard:
     """与 bench_arm.Guard 同义的四个判据，单位换成度。"""
 
-    def __init__(self, n, qmin, qmax, follow_deg=2.0, jump_deg=5.0, stall_s=0.3):
+    def __init__(self, n, qmin, qmax, follow_deg=2.0, jump_deg=5.0, stall_s=0.3,
+                 use_limits=True):
         self.n = n
+        self.use_limits = use_limits
         self.qmin = qmin
         self.qmax = qmax
         self.follow = follow_deg * CPD
@@ -70,7 +72,7 @@ class Guard:
             p, c = pos[i], cmd[i]
             if p is None or c is None:
                 continue
-            if p < self.qmin[i] * CPD or p > self.qmax[i] * CPD:
+            if self.use_limits and (p < self.qmin[i] * CPD or p > self.qmax[i] * CPD):
                 return self._latch(f"轴{i+1} 越软限位 {p / CPD:.2f}°")
             if abs(p - c) > self.follow:
                 return self._latch(f"轴{i+1} 跟随误差 {abs(p - c) / CPD:.2f}°")
@@ -97,7 +99,7 @@ class Guard:
 
 class Arm:
     def __init__(self, deployment=None, axes=3, transport="unix", sign=None, offset=None,
-                 qmin=None, qmax=None, hz=200.0, estop_file=None, verbose=True):
+                 qmin=None, qmax=None, hz=200.0, estop_file=None, verbose=True, homed=False):
         self.dep = deployment
         self.n = axes
         self.transport = transport
@@ -108,7 +110,12 @@ class Arm:
         self.hz = hz
         self.estop_file = estop_file
         self.verbose = verbose
-        self.guard = Guard(axes, self.qmin, self.qmax)
+        # 未标零时，counts/CPD 得到的绝对角没有物理意义，拿它比 URDF 限位必然误报；
+        # 标过零（offset 非全零）或显式 --homed 之后才启用软限位。
+        self.homed = homed or any(abs(o) > 1e-9 for o in self.offset)
+        self.guard = Guard(axes, self.qmin, self.qmax, use_limits=self.homed)
+        if not self.homed and verbose:
+            print("未标零：软限位不生效（只剩跟随误差/停滞/突变保护）；标零后自动启用")
         self.seq = 0
         self.sp = None
         self.cmd_sock = None
@@ -298,6 +305,27 @@ class Arm:
                   f"{'方向一致' if sign_ok else '方向相反（--sign 要改 -1）'}")
         return report
 
+    # ------------------------------------------------------------ 单轴点动
+    def jog(self, axis, deg, seconds=0.5):
+        """只动一个轴。没装配时这是唯一有物理意义的动作（不经过逆解）。"""
+        if axis > self.n:
+            raise SystemExit(f"第 {axis} 轴不在这台机器上（当前 {self.n} 轴）")
+        i = axis - 1
+        st = self.status()
+        q0 = self.joints(st["pos"])
+        q_goal = list(q0)
+        q_goal[i] += deg
+        ticks = max(1, int(seconds * self.hz))
+        for k in range(ticks):
+            a = (k + 1) / ticks
+            self._tick(self.counts([q0[j] + (q_goal[j] - q0[j]) * a for j in range(self.n)]), 1)
+        # 到位后保持 0.3 s 再读，否则读到的是还在跟的中间值
+        self._tick(self.counts(q_goal), int(0.3 * self.hz))
+        st = self.status()
+        q1 = self.joints(st["pos"])
+        print(f"J{axis}: {q0[i]:+.3f}° -> {q1[i]:+.3f}°（命令 {deg:+.2f}°，实际 {q1[i]-q0[i]:+.3f}°）")
+        return q1[i] - q0[i]
+
     # ------------------------------------------------------------ 底座系移动
     def _goto_tcp(self, p_mm, roll_deg, seconds):
         if self.n < 4 and abs(roll_deg) > 1e-9:
@@ -317,6 +345,7 @@ class Arm:
             a = (k + 1) / ticks
             q = [q_start[i] + (q_goal[i] - q_start[i]) * a for i in range(self.n)]
             self._tick(self.counts(q), 1)
+        self._tick(self.counts(q_goal), int(0.3 * self.hz))   # 等收敛再量误差
         st = self.status()
         q_end = self.joints(st["pos"]) + [0.0] * max(0, 4 - self.n)
         p_end = [v * 1000 for v in T.fk([math.radians(v) for v in q_end])]
@@ -345,6 +374,7 @@ def main():
     ap.add_argument("--sign", default="1,1,1,1")
     ap.add_argument("--offset", default="0,0,0,0")
     ap.add_argument("--estop-file", default="/tmp/arm-estop")
+    ap.add_argument("--homed", action="store_true", help="已标零，启用软限位")
     sub = ap.add_subparsers(dest="cmd", required=True)
     sub.add_parser("status")
     sub.add_parser("power-on")
@@ -354,6 +384,10 @@ def main():
     p.add_argument("--kind", choices=["datum", "stall"], default="datum")
     p.add_argument("--axis", type=int, default=1)
     sub.add_parser("dircheck")
+    p = sub.add_parser("jog")
+    p.add_argument("--axis", type=int, required=True)
+    p.add_argument("--deg", type=float, required=True)
+    p.add_argument("--seconds", type=float, default=0.5)
     p = sub.add_parser("abs"); p.add_argument("x", type=float); p.add_argument("y", type=float)
     p.add_argument("z", type=float); p.add_argument("--roll", type=float, default=0.0)
     p.add_argument("--seconds", type=float, default=1.0)
@@ -366,7 +400,7 @@ def main():
     arm = Arm(deployment=args.deployment, axes=args.axes, transport=args.transport,
               sign=[float(v) for v in args.sign.split(",")],
               offset=[float(v) for v in args.offset.split(",")],
-              estop_file=args.estop_file)
+              estop_file=args.estop_file, homed=args.homed)
 
     if args.cmd == "status":
         st = arm.status()
@@ -383,6 +417,8 @@ def main():
         arm.power_on(); arm.hold(args.seconds); arm.power_off(); return 0
     if args.cmd == "home":
         arm.power_on(); arm.home(args.kind, args.axis); arm.power_off(); return 0
+    if args.cmd == "jog":
+        arm.power_on(); arm.jog(args.axis, args.deg, args.seconds); arm.power_off(); return 0
     if args.cmd == "dircheck":
         arm.power_on(); arm.dircheck(); arm.power_off(); return 0
     if args.cmd == "abs":
