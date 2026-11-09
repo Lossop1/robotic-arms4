@@ -1,0 +1,40 @@
+{
+  "schema": "single-axis-tests/1",
+  "date": "2026-11-09",
+  "rig": "orangepi6plus + emaster 1 ms DC，3 台良质（0x000C0B00/0x00080117 rev1），关节躺地空载，未标零",
+  "deployment": "arm3-idle",
+  "drive_params_slave1": {
+    "0x6080_vel_limit_counts_s": 841045,
+    "0x6080_vel_limit_deg_s": 660,
+    "0x60C5_vel_ramp_counts_s2": 245760,
+    "0x607F_max_profile_velocity_counts_s": 16384,
+    "0x607F_deg_s": 36,
+    "0x6081_profile_velocity": 0,
+    "0x6091_gear_ratio": 28,
+    "0x2002_1_input_mode": 5,
+    "0x6060_0_mode": 8
+  },
+  "multi_turn": {
+    "axis": 1,
+    "commanded_deg": [180.0, -180.0],
+    "measured_deg": [180.263, -180.286],
+    "back_to_start_diff_deg": -0.024,
+    "speed_deg_s": 30
+  },
+  "repeatability": {
+    "axis": 1,
+    "commanded_deg": 30.0,
+    "cycles": 10,
+    "landings_deg": [79.673, 79.677, 79.678, 79.674, 79.689, 79.685, 79.683, 79.678, 79.674, 79.679],
+    "sigma_mdeg": 4.7,
+    "range_mdeg": 15.7,
+    "mean_deg": 79.679,
+    "systematic_overshoot_deg": 0.26
+  },
+  "notes": [
+    "每次定位都比命令多约 0.26°（30° 行程），但重复性很好（σ 4.7 mdeg）——说明是系统性偏差，不是随机误差，需查明（单位换算或梯形参数）",
+    "0x607F=16384 counts/s = 36 °/s，与 90 °/s 命令下出现 2.25° 跟随误差吻合；梯形限速可能由它决定",
+    "未标零：以上角度都是编码器原始 counts 折算，不含机械零位"
+  ],
+  "source": "现场 SSH 实测，tools/bench_axis_tests.py"
+}
