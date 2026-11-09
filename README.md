@@ -157,6 +157,8 @@ python3 arm_control.py --deployment <三轴部署> rel --dx 10 --dz -5  # 底座
 
 ## 约定
 
+- **测试必须落盘**：每次在真机上跑的测试，结果写 `data/bench/*.json`（汇总）或 CSV（逐拍），再写进本文件第 4 节。没有落盘的数据视为没有发生——2026-11-09 有一批测试只在终端里丢掉了，事后补录进 `quad-axis-tests.json` 时逐拍数据已经丢失。
+
 - 唯一说明书就是本文件；改动并入对应小节，不新建 md。
 - 目录按角色入桶：`src/ tests/ tools/ data/ external/`；路径从仓库根派生，不写死。
 - 实测数据源：`data/bench/joint-test-result.json`，`config.py` 从它派生。
