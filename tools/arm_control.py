@@ -47,7 +47,7 @@ def encode_record(seq, ts_ns, axes, mode=8):
 
 
 class Guard:
-    """与 bench_arm.Guard 同义的四个判据，单位换成度。"""
+    """四个判据，全部在"关节角（度）"上判：软限位 / 跟随误差 / 目标突变 / 停滞。"""
 
     def __init__(self, n, qmin, qmax, follow_deg=2.0, jump_deg=5.0, stall_s=0.3,
                  use_limits=True):
@@ -55,8 +55,8 @@ class Guard:
         self.use_limits = use_limits
         self.qmin = qmin
         self.qmax = qmax
-        self.follow = follow_deg * CPD
-        self.jump = jump_deg * CPD
+        self.follow = follow_deg
+        self.jump = jump_deg
         self.stall_s = stall_s
         self.latched = False
         self.reason = ""
@@ -72,15 +72,15 @@ class Guard:
             p, c = pos[i], cmd[i]
             if p is None or c is None:
                 continue
-            if self.use_limits and (p < self.qmin[i] * CPD or p > self.qmax[i] * CPD):
-                return self._latch(f"轴{i+1} 越软限位 {p / CPD:.2f}°")
+            if self.use_limits and (p < self.qmin[i] or p > self.qmax[i]):
+                return self._latch(f"轴{i+1} 越软限位 {p:.2f}°")
             if abs(p - c) > self.follow:
-                return self._latch(f"轴{i+1} 跟随误差 {abs(p - c) / CPD:.2f}°")
+                return self._latch(f"轴{i+1} 跟随误差 {abs(p - c):.2f}°")
             lastc = self._cmd[i]
             if lastc is not None:
                 if abs(c - lastc) > self.jump:
-                    return self._latch(f"轴{i+1} 目标突变 {abs(c - lastc) / CPD:.2f}°/拍")
-                if abs(c - lastc) > 0.5:
+                    return self._latch(f"轴{i+1} 目标突变 {abs(c - lastc):.2f}°/拍")
+                if abs(c - lastc) > 0.05:
                     cmd_moving = True
             self._cmd[i] = c
             lastp = self._pos[i]
@@ -205,7 +205,9 @@ class Arm:
                                        [(int(round(c)), 0, 0, 0, 0) for c in targets], mode=8))
             if check and k % 5 == 0:
                 st = self.status()
-                ok, why = self.guard.check(k * dt, st["pos"], targets)
+                q_now = self.joints(st["pos"])
+                q_cmd = self.joints(targets)
+                ok, why = self.guard.check(k * dt, q_now, q_cmd)
                 if not ok:
                     raise RuntimeError("保护触发：" + why)
             while time.monotonic() < t0 + (k + 1) * dt:
@@ -347,7 +349,9 @@ class Arm:
         return q1[i] - q0[i]
 
     # ------------------------------------------------------------ 底座系移动
-    def _goto_tcp(self, p_mm, roll_deg, seconds):
+    JOINT_VMAX_DEG_S = (92.0, 92.0, 92.0, 171.0)   # 与 config.JOINTS 的 v_max 一致
+
+    def _goto_tcp(self, p_mm, roll_deg, seconds, speed_deg_s=None):
         if self.n < 4 and abs(roll_deg) > 1e-9:
             print(f"注意：本机 {self.n} 轴，第 4 轴（工具滚转）未接，roll={roll_deg:+.1f}° 被忽略")
             roll_deg = 0.0
@@ -360,7 +364,20 @@ class Arm:
         q_new = [math.degrees(v) for v in res["q"]]
         q_start = q_cur[:self.n]
         q_goal = q_new[:self.n]
+        # 速度钳制：以"最慢的那根轴不能超过给定速度"为约束反推时长
+        dq = max(abs(q_goal[i] - q_start[i]) for i in range(self.n))
+        if speed_deg_s:
+            over = [i + 1 for i in range(self.n)
+                    if abs(q_goal[i] - q_start[i]) > 0
+                    and abs(q_goal[i] - q_start[i]) / max(1e-6, dq) * speed_deg_s
+                    > self.JOINT_VMAX_DEG_S[i]]
+            if over:
+                raise RuntimeError(f"超关节速度上限：{over}")
+            seconds = max(0.05, dq / speed_deg_s)
         ticks = max(1, int(seconds * self.hz))
+        if self.verbose:
+            print(f"移动：关节最大行程 {dq:.2f}°，{seconds:.2f} s"
+                  + (f"（{dq / seconds:.1f} °/s）" if seconds > 0 else ""))
         for k in range(ticks):
             a = (k + 1) / ticks
             q = [q_start[i] + (q_goal[i] - q_start[i]) * a for i in range(self.n)]
@@ -374,16 +391,16 @@ class Arm:
               f"实际 ({p_end[0]:.1f},{p_end[1]:.1f},{p_end[2]:.1f}) mm  误差 {err:.2f} mm")
         return err
 
-    def move_abs(self, x, y, z, roll=0.0, seconds=1.0):
-        return self._goto_tcp((x, y, z), roll, seconds)
+    def move_abs(self, x, y, z, roll=0.0, seconds=1.0, speed_deg_s=None):
+        return self._goto_tcp((x, y, z), roll, seconds, speed_deg_s)
 
-    def move_rel(self, dx=0.0, dy=0.0, dz=0.0, droll=0.0, seconds=1.0):
+    def move_rel(self, dx=0.0, dy=0.0, dz=0.0, droll=0.0, seconds=1.0, speed_deg_s=None):
         st = self.status()
         q = self.joints(st["pos"]) + [0.0] * max(0, 4 - self.n)
         p = [v * 1000 for v in T.fk([math.radians(v) for v in q])]
         p = [p[0] + dx, p[1] + dy, p[2] + dz]
         print(f"相对移动 -> {p[0]:.1f},{p[1]:.1f},{p[2]:.1f}")
-        return self._goto_tcp(p, droll, seconds)
+        return self._goto_tcp(p, droll, seconds, speed_deg_s)
 
 
 def main():
@@ -411,10 +428,12 @@ def main():
     p = sub.add_parser("abs"); p.add_argument("x", type=float); p.add_argument("y", type=float)
     p.add_argument("z", type=float); p.add_argument("--roll", type=float, default=0.0)
     p.add_argument("--seconds", type=float, default=1.0)
+    p.add_argument("--speed", type=float, default=15.0, help="关节速度上限 °/s")
     p = sub.add_parser("rel")
     for k in ("dx", "dy", "dz", "droll"):
         p.add_argument("--" + k, type=float, default=0.0)
     p.add_argument("--seconds", type=float, default=1.0)
+    p.add_argument("--speed", type=float, default=15.0, help="关节速度上限 °/s")
 
     args = ap.parse_args()
     arm = Arm(deployment=args.deployment, axes=args.axes, transport=args.transport,
@@ -442,11 +461,12 @@ def main():
     if args.cmd == "dircheck":
         arm.power_on(); arm.dircheck(); arm.power_off(); return 0
     if args.cmd == "abs":
-        arm.power_on(); err = arm.move_abs(args.x, args.y, args.z, args.roll, args.seconds)
+        arm.power_on()
+        err = arm.move_abs(args.x, args.y, args.z, args.roll, args.seconds, args.speed)
         arm.power_off(); return 0 if err < 5 else 1
     if args.cmd == "rel":
         arm.power_on()
-        err = arm.move_rel(args.dx, args.dy, args.dz, args.droll, args.seconds)
+        err = arm.move_rel(args.dx, args.dy, args.dz, args.droll, args.seconds, args.speed)
         arm.power_off(); return 0 if err < 5 else 1
     return 2
 
