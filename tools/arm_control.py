@@ -305,6 +305,24 @@ class Arm:
                   f"{'方向一致' if sign_ok else '方向相反（--sign 要改 -1）'}")
         return report
 
+    # ------------------------------------------------------------ 停稳判据
+    def wait_settled(self, tol_counts=2, window_s=0.1, timeout_s=3.0):
+        """等到位置在 window_s 内变化 < tol_counts；超时返回 False。
+
+        固定等 0.3 s 是不够的：实测 30° 移动在 0.3 s 时还差 0.26°，2 s 后才回到 0.06°。
+        """
+        t_end = time.monotonic() + timeout_s
+        last = None
+        while time.monotonic() < t_end:
+            cur = self.status()["pos"]
+            if last is not None and all(
+                    cur[i] is not None and last[i] is not None
+                    and abs(cur[i] - last[i]) <= tol_counts for i in range(self.n)):
+                return True
+            last = cur
+            time.sleep(window_s)
+        return False
+
     # ------------------------------------------------------------ 单轴点动
     def jog(self, axis, deg, seconds=0.5):
         """只动一个轴。没装配时这是唯一有物理意义的动作（不经过逆解）。"""
@@ -319,8 +337,10 @@ class Arm:
         for k in range(ticks):
             a = (k + 1) / ticks
             self._tick(self.counts([q0[j] + (q_goal[j] - q0[j]) * a for j in range(self.n)]), 1)
-        # 到位后保持 0.3 s 再读，否则读到的是还在跟的中间值
-        self._tick(self.counts(q_goal), int(0.3 * self.hz))
+        # 到位后等它真正停稳（实测固定 0.3 s 会读到还差 0.26° 的中间值）
+        settled = self.wait_settled()
+        if not settled:
+            print("注意：3 s 内没停稳，读数含残余运动")
         st = self.status()
         q1 = self.joints(st["pos"])
         print(f"J{axis}: {q0[i]:+.3f}° -> {q1[i]:+.3f}°（命令 {deg:+.2f}°，实际 {q1[i]-q0[i]:+.3f}°）")
@@ -345,7 +365,7 @@ class Arm:
             a = (k + 1) / ticks
             q = [q_start[i] + (q_goal[i] - q_start[i]) * a for i in range(self.n)]
             self._tick(self.counts(q), 1)
-        self._tick(self.counts(q_goal), int(0.3 * self.hz))   # 等收敛再量误差
+        self.wait_settled()                                   # 等停稳再量误差
         st = self.status()
         q_end = self.joints(st["pos"]) + [0.0] * max(0, 4 - self.n)
         p_end = [v * 1000 for v in T.fk([math.radians(v) for v in q_end])]
