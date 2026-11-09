@@ -6,3 +6,5 @@ __pycache__/
 *.zip
 out/
 tools/viewer/data.js
+
+gui.*
