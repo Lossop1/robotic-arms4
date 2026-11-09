@@ -1,22 +1,26 @@
 {
-  "schema": "single-axis-tests/2",
+  "schema": "single-axis-tests/3",
   "date": "2026-11-09",
   "rig": "orangepi6plus + emaster 1 ms DC，3 台良质，关节躺地空载，未标零",
-  "retraction": "本文件 v1 的「往返重复性 σ 4.7 mdeg」作废：那次用固定 0.3 s 静止时间取样，量到的是还在收敛途中的点（0.3 s 时比命令多 0.33°，2 s 后回到 0.07°）。σ 小是假象。",
-  "settle_protocol": "wait_settled：位置在 100 ms 窗口内变化 ≤ 2 counts 即视为停稳，超时 3 s",
-  "repeatability_15deg_10cycles": {
-    "J1": {"forward_sigma_mdeg": 280.9, "forward_range_mdeg": 926.8,
-           "back_sigma_mdeg": 228.1, "back_range_mdeg": 569.7, "reverse_diff_deg": -0.093},
-    "J2": {"forward_sigma_mdeg": 69.4, "forward_range_mdeg": 262.9,
-           "back_sigma_mdeg": 75.0, "back_range_mdeg": 280.9, "reverse_diff_deg": -0.307},
-    "J3": {"forward_sigma_mdeg": 217.3, "forward_range_mdeg": 800.4,
-           "back_sigma_mdeg": 51.7, "back_range_mdeg": 172.6, "reverse_diff_deg": -0.211}
+  "protocol": "每轴先暖机 2 轮（丢弃），再测 10 次 ±15°；停稳判据 wait_settled(tol=1 count, window=300 ms, timeout=6 s)",
+  "repeatability_15deg_10cycles_warm": {
+    "J1": {"forward_sigma_mdeg": 72.4, "forward_range_mdeg": 202.5,
+           "back_sigma_mdeg": 99.6, "back_range_mdeg": 292.7, "reverse_diff_deg": -0.0122},
+    "J2": {"forward_sigma_mdeg": 111.1, "forward_range_mdeg": 346.9,
+           "back_sigma_mdeg": 105.8, "back_range_mdeg": 309.2, "reverse_diff_deg": 0.0916},
+    "J3": {"forward_sigma_mdeg": 107.9, "forward_range_mdeg": 232.3,
+           "back_sigma_mdeg": 91.2, "back_range_mdeg": 233.9, "reverse_diff_deg": -0.0295},
+    "note": "反向差很小（−12~+92 mdeg），主要误差是同一方向重复落点的散布 70~110 mdeg"
   },
-  "observations": [
-    "每个轴的第一轮都是离群值，之后才收敛到带内：像是上电后的首次到位行为",
-    "J3 正向随后 9 轮稳定在 376.09~376.19（σ 217 mdeg 主要来自第一轮 375.39）",
-    "落点散布 50~280 mdeg，比预期差，需要先确认驱动器梯形轨迹是否真的停住（心跳 bit7 trajectory_done 可查）",
-    "未标零：以上角度为编码器原始 counts 折算"
-  ],
-  "source": "现场 SSH 实测，out/_rep.sh 与 tools/arm_control.py wait_settled"
+  "settle_after_15deg": {
+    "0.3s": 15.416,
+    "0.6s": 14.952,
+    "1.2s": 14.952,
+    "2.1s": 14.956,
+    "3.0s": 14.960,
+    "commanded": 15.0,
+    "observation": "到位后先过冲 ~0.4°，0.6 s 内回落到 −0.048°，之后以约 0.003°/s 缓慢漂移"
+  },
+  "open_issue": "到位后存在缓慢漂移（约 0.003°/s），导致『落点』没有唯一值；时间型停稳判据的结果随窗口而变。需先确认真实目标值与驱动器梯形轨迹是否已结束",
+  "source": "现场 SSH 实测，out/_rep3.sh 与 out/_settle.sh"
 }
