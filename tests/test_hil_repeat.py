@@ -27,6 +27,8 @@ from robot_profile import DEFAULT_PROFILE, RobotProfile  # noqa: E402
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--cycles", type=int, default=10)
+    ap.add_argument("--warmup", type=int, default=0,
+                    help="记录前先跑几个不计入统计的 +deg/-deg 循环")
     ap.add_argument("--deg", type=float, default=2.0)
     ap.add_argument("--axis", type=int, default=1)
     ap.add_argument("--rt-host", default="127.0.0.1")
@@ -36,6 +38,8 @@ def main():
     ap.add_argument("--tol-deg", type=float, default=0.25)
     ap.add_argument("--settle-tol", type=float, default=0.05,
                     help="jog 停稳判据（度）")
+    ap.add_argument("--settle-hold", type=float, default=0.2,
+                    help="在容差内连续保持多久才停（秒）")
     ap.add_argument("--out", default=str(ROOT / "out" / "hil_repeat.csv"))
     args = ap.parse_args()
 
@@ -48,13 +52,23 @@ def main():
         link.connect()
         print("连接：state=%s pos=%s" % (link.state.state, link.state.pos_counts))
         link.enable()
+        for w in range(1, args.warmup + 1):
+            link.jog(args.axis, +args.deg, seconds=0.6,
+                     settle_tol_deg=args.settle_tol,
+                     settle_hold_s=args.settle_hold)
+            link.jog(args.axis, -args.deg, seconds=0.6,
+                     settle_tol_deg=args.settle_tol,
+                     settle_hold_s=args.settle_hold)
+            print(f"warmup {w}/{args.warmup} 完成")
         for i in range(1, args.cycles + 1):
             q_start = link.position_deg()
             d_plus = link.jog(args.axis, +args.deg, seconds=0.6,
-                              settle_tol_deg=args.settle_tol)
+                              settle_tol_deg=args.settle_tol,
+                              settle_hold_s=args.settle_hold)
             q_plus = link.position_deg()
             d_minus = link.jog(args.axis, -args.deg, seconds=0.6,
-                               settle_tol_deg=args.settle_tol)
+                               settle_tol_deg=args.settle_tol,
+                               settle_hold_s=args.settle_hold)
             q_end = link.position_deg()
             row = dict(cycle=i, plus_deg=d_plus, minus_deg=d_minus,
                        net_drift_deg=q_end[args.axis - 1] - q_start[args.axis - 1],
@@ -120,8 +134,10 @@ def main():
         axis=args.axis,
         deg=args.deg,
         cycles=args.cycles,
+        warmup=args.warmup,
         tolerance_deg=args.tol_deg,
         settle_tol_deg=args.settle_tol,
+        settle_hold_s=args.settle_hold,
         stats=stats,
         software=BC.software_info(),
         csv=out.name,

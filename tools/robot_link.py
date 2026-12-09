@@ -173,9 +173,13 @@ class UdpRobotLink:
             self._send(ipc.CMD_ENABLE)
             self._drain(0.02)
 
-    def _wait_near(self, axis, goal_deg, tol=0.1, timeout=3.0):
-        """保持使能并等它真正停稳；驱动器梯形限速下固定等 0.3 s 不够。"""
+    def _wait_near(self, axis, goal_deg, tol=0.1, hold_s=0.0, timeout=3.0):
+        """保持使能并等它真正停稳；驱动器梯形限速下固定等 0.3 s 不够。
+
+        hold_s > 0 表示必须连续在容差内保持这么久才返回，避免停在瞬态相位。
+        """
         deadline = time.monotonic() + timeout
+        stable_since = None
         last = None
         while time.monotonic() < deadline:
             self._send(ipc.CMD_ENABLE)
@@ -185,13 +189,21 @@ class UdpRobotLink:
                                 f"fault=0x{self.state.fault_code:04x}")
             pos = self.position_deg()
             cur = pos[axis]
-            if abs(cur - goal_deg) <= tol and (
-                    last is None or abs(cur - last) <= 0.01):
-                return True
+            now = time.monotonic()
+            stable = abs(cur - goal_deg) <= tol and (
+                last is None or abs(cur - last) <= 0.01)
+            if stable:
+                if stable_since is None:
+                    stable_since = now
+                elif now - stable_since >= hold_s:
+                    return True
+            else:
+                stable_since = None
             last = cur
         return False
 
-    def jog(self, axis, deg, seconds=0.5, settle_tol_deg=0.1):
+    def jog(self, axis, deg, seconds=0.5, settle_tol_deg=0.1,
+            settle_hold_s=0.0):
         if not (1 <= axis <= self.n):
             raise LinkError(f"轴 {axis} 不在这台机器上")
         i = axis - 1
@@ -208,7 +220,8 @@ class UdpRobotLink:
             self._send(ipc.CMD_ENABLE)
             self._drain(0.02)
         self._target = cg
-        if not self._wait_near(i, q_goal[i], tol=settle_tol_deg):
+        if not self._wait_near(i, q_goal[i], tol=settle_tol_deg,
+                               hold_s=settle_hold_s):
             print(f"注意：J{axis} 3 s 内未到 {q_goal[i]:.3f}°（当前 "
                   f"{self.position_deg()[i]:.3f}°）")
         return self.position_deg()[i] - q0[i]
