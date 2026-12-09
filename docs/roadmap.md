@@ -31,13 +31,14 @@
 - Sim：全部门禁绿；共享内存 + 1 kHz 在香橙派 sim 上通过。
 - 真机：单次与 10 循环均通过；硬件已停，无 socket。
 - 已知：台架未标零，RT 关闭绝对限位；配置用正规 `config-runtime-triple`。
-- 门禁：统一为 `python tools/check.py`；GitHub Actions 已通过（run 48232652021）。
+- 门禁：统一为 `python tools/check.py`；GitHub Actions 已通过。
+- 打包：`VERSION 0.1.0`；`tools/bundle.py` 生成带 manifest 的 tar.gz；
+  CI 上传 artifact。
 
 ## 下一步
 
-**CI 跑通（push 后）→ 打包 / 版本化。**
-门禁已统一；下一步是在远端跑通 CI，再做可安装包/版本化。
-真机 shm HIL 作为发布前验证。
+**版本化发布：给 v0.1.0 打 tag，CI 产出 release artifact。**
+之后如需可安装 Python 包再做；真机 shm HIL 作为发布前验证。
 
 R4 的标定与精度属于宿主验收，不进入框架主线，也不作为路线选项。
 

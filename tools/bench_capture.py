@@ -67,6 +67,16 @@ def collect_params(bus, n):
     return out
 
 
+def framework_version():
+    here = Path(__file__).resolve()
+    for p in (here.parent.parent / 'VERSION', here.parent / 'VERSION'):
+        try:
+            return p.read_text(encoding='utf-8').strip()
+        except OSError:
+            pass
+    return 'unknown'
+
+
 def software_info():
     """优先记 git 短哈希；设备上没有 .git 时记脚本内容的 sha256 前缀。"""
     path = Path(__file__).resolve()
@@ -76,7 +86,7 @@ def software_info():
             stderr=subprocess.DEVNULL, timeout=2).decode().strip()
     except (OSError, subprocess.SubprocessError):
         rev = 'sha256:' + hashlib.sha256(path.read_bytes()).hexdigest()[:8]
-    return 'tools/bench_capture.py @ %s' % rev
+    return 'tools/bench_capture.py @ %s (framework %s)' % (rev, framework_version())
 
 
 def write_csv(path, rows, n):
