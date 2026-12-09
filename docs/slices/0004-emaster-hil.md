@@ -1,6 +1,6 @@
 # Slice 0004 — emaster 真机运动验收
 
-- 状态：完成（临时 HIL 配置；待补正式 idle 部署）
+- 状态：完成（Slice 0005 已改用正规生成的 triple-idle 配置）
 - 日期：2026-12-09
 - 契约：IPC v1（已冻结）
 - 前置：Slice 0003（C++ 骨架已在香橙派 aarch64 编译并通过向量）
@@ -78,8 +78,11 @@ sudo pkill -INT -f 'emaster-master --config-dir'
   `motion_profile_id_present=false` 并移除 `motion_profile_id`；
 - 主站以 `hil-arm3-idle` 启动，保持 `Idle (no external input, holding initial position)`。
 
-正式修复应在 master 的配置源/生成器里增加一个 3 从站 idle 部署，
-不要长期依赖这份手工副本。
+正式修复已在 Slice 0005 落地：使用 master 配置源里已有的
+`config/deployments/orangepi_bench_triple_idle.json` 和生成目录
+`config-runtime-triple`，部署为 `orangepi-bench-triple-idle`，
+`motion_profile_id=null`。临时 `config-runtime-hil` 已删除，
+`bench-runtime-lz` 的 catalog 已恢复原状。
 
 ## Out of scope
 
