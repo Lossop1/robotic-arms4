@@ -29,6 +29,9 @@ pip install cadquery trimesh numpy scipy vtk fast-simplification matplotlib Pill
 python src/robot/demos/run_all.py      # 三组自检 + 三个 demo，图在 out/，约 40 s
 python tests/test_tcp_ik.py            # 纯 Python 逆解 vs r4ctl，2973 位形，3 s
 python tests/test_arm_control.py       # 状态机 / jog / 回零 / 限位开关，假主站，15 s
+python tests/test_generality.py        # 通用性验收：6 轴 sim6 + 数值 IK，约 15 s
+python tests/test_ipc_contract.py      # IPC v1 契约：冻结字节向量 + 非法输入，< 1 s
+python tests/test_e2e_bench.py --backend sim  # Phase 0 端到端：Link→IPC→RT→sim，约 5 s
 python tools/validate_urdf.py --deep   # 几何/惯量 vs STEP，约 35 s
 python tools/export_viewer.py          # 然后双击 tools/viewer/index.html
 ```
@@ -80,7 +83,7 @@ python3 ~/ethercat-master/tools/setpoint_send.py --deployment arm3-idle \
 
 期望：`state=4 enabled=1`，状态字 `0x1237`，跑完位置与开始时相同（漂移 < 0.001°）。
 
-**5. 动**：同一条通道，目标 = 当前位置 ± 角度 × 455.11（`16384 × 28 / 360`，counts/度），200 Hz 发。启动前主站拒收"离当前位置太远"的目标（`external_target_max_offset`，现在 180°）。
+**5. 动**：同一条通道，目标 = 当前位置 ± 角度 × 1274.31（`16384 × 28 / 360`，counts/度），200 Hz 发。启动前主站拒收"离当前位置太远"的目标（`external_target_max_offset`，现在 180°）。
 
 **6. 关**：`sudo pkill -INT -f 'emaster-master --config-dir'`，日志应出现"已安全停止并恢复 INIT"。
 
@@ -101,13 +104,14 @@ python3 arm_control.py --deployment <三轴部署> abs 350 0 450        # 底座
 python3 arm_control.py --deployment <三轴部署> rel --dx 10 --dz -5  # 底座系相对
 ```
 
-装配当天的顺序：**扫码 → `power-on` → `hold` → `dircheck` → `home --kind datum` → 把读到的零位写进 `--offset`、方向不符的写 `--sign -1` → `abs` 小位移 → 收工**。
+装配当天的顺序：**扫码 → `power-on` → `hold` → `dircheck` → `home --kind datum` → 把读到的零位写进标定文件 `tools/calibrations/<机器人>.json`、方向不符的把 `sign` 改成 `-1` → `abs` 小位移 → 收工**。临时也可以继续用 `--offset` / `--sign` 覆盖。
 
-- `dircheck` 报“方向相反”的轴，把它的 `--sign` 改成 `-1`；三个轴都一致之前不要跑 `abs`。
+- `--profile` 选机器人档案（默认 `tools/profiles/r4.json`）；`--axes` 覆盖轴数（台架三轴用 3，装配后传 4）。
+- `dircheck` 报“方向相反”的轴，把标定里的 `sign` 改成 `-1`（或临时 `--sign`）；三个轴都一致之前不要跑 `abs`。
 - `home --kind datum` 只记录，不改任何东西；`--kind stall` 是慢速顶机械端再退 1°，没有基准工装时用。
 - 软件急停：任何动作期间，建一个 `/tmp/arm-estop`（或 `--estop-file` 指定的文件）即停，删掉恢复。
 - **驱动器不是“直接控制”**：三台的输入模式 `0x2002:1` 都是 **5（梯形曲线）**，不是默认的 1（直接控制）。梯形模式下阶跃目标由驱动器按自己的速度/加减速曲线走过去——实测一步跳 100 counts、保持 1 s 只走了 3 counts，说明梯形限速被设得极低。按厂商手册 `docs/lz-joint/良质关节驱动协议手册.md` §309/§1339，改 `0x70/0x72`（trap 速度/加减速限值，CAN 命令 0x11/0x12）或把 `0x2002:1` 改回 1（直接控制，但跳变会用满速，危险）。
-- **没标零之前软限位不生效**（counts/455.11 得到的绝对角没有物理意义，比下去必然误报）：只有跟随误差、停滞、目标突变三个保护；标零或加 `--homed` 后才检查限位。
+- **没标零之前软限位不生效**（counts/1274.31 得到的绝对角没有物理意义，比下去必然误报）：只有跟随误差、停滞、目标突变三个保护；标零或加 `--homed` 后才检查限位。
 
 **离线自检**（不需要硬件）：`python tests/test_arm_control.py` 起假主站把上面全跑一遍，判据是使能成功、保持漂移 0、相对移动 20 mm 误差 < 2 mm、三轴方向一致。
 
@@ -155,16 +159,51 @@ python3 arm_control.py --deployment <三轴部署> rel --dx 10 --dz -5  # 底座
 - **力矩的绝对 N·m**：按 100 N·m 当量级用，不标定，不影响上面任何一条。
 - **标定**（DH / TCP / 零位）、**碰撞检查**、**整机四轴**：都没有。
 
+## 控制系统架构（契约优先）
+
+核心交付物是**控制系统框架**，R4 / sim6 是宿主。两层：
+
+```
+Python 上层：API / 规划 / 运动学 / 标定 / 遥测 / 测试
+        │  版本化 IPC（共享内存 / UDP）
+C++20 实时层：1 kHz 现场总线 / 伺服 / 安全联锁
+```
+
+规范以文档和契约文件为准，README 只放指针：
+
+- `docs/system-contract.md`：实时、安全、扩展、版本、验收门禁。
+- `docs/ipc-v1.md`：消息布局与语义；参考实现 `contracts/ipc/v1/ipc_v1.py`。
+- `docs/adr/0001-two-language-control-stack.md`：语言与分层决策。
+- `docs/adr/0002-emaster-as-versioned-adapter.md`：`ethercat-master` 仍在迭代，只做受控适配器；Python 不解析它的协议。
+
+契约测试双语言共用同一组字节向量：`python tests/test_ipc_contract.py`。
+
+## 通用性：换机器只换三样
+
+运动核心（`Arm` / `Guard` / 状态机 / `bench_capture`）不写死轴数、counts/度、限位或机型公式。换机器只动三个接缝：
+
+| 接缝 | 文件 | 管什么 |
+|---|---|---|
+| 机器人档案 + 标定 | `tools/profiles/*.json`、`tools/calibrations/*.json` | URDF、轴数与关节限位、counts 换算、运动学后端、安全阈值、零位/方向/TCP |
+| 驱动总线 | `tools/drive_bus.py` | unix EtherCAT 真主站 / tcp 假主站，统一 `status` / `send` / `sdo_read` |
+| 运动学后端 | `tools/ik_backends.py` | `r4-closed-form`（这台 4 轴） / `numeric-dls`（任意串联臂，numpy，离线/仿真） |
+
+加一台机器：写 URDF → 填 `tools/profiles/<id>.json` → 填 `tools/calibrations/<id>.json`。核心代码一行不改。
+
+**验收方法**（不需要硬件）：`python tests/test_generality.py`。它加载 r4 与 sim6 两份档案，用数值 IK 在 20 个位形上回代，再用**同一个** `Arm` 状态机驱动 6 轴假主站跑 `power_on / hold / move_rel / dircheck / jog / home`。核心文件里搜不到“6 轴”或“sim6”——这是通用性的验收标准。
+
+真机部署整体推运行时：`python tools/push_runtime.py`（脚本 + 总线/档案/IK 模块 + `profiles/`、`calibrations/`）。
+
 ## 约定
 
-- **一条测试记录 = CSV + sidecar**：逐拍 CSV 只装数据，配置放同名 `.meta.json`（设备/部署/拓扑/从站、每轴驱动器参数、轨迹与速度、零点、软件版本、时间）。`bench_capture.py` 现在会自动写 sidecar；手工跑的要补。
+- **一条测试记录 = CSV + sidecar**：逐拍 CSV 只装数据，配置放同名 `.meta.json`（`schema_version` / `robot_id` / `profile` / `calibration_id`、设备/部署/拓扑与主站状态、每轴驱动器参数、轨迹与速度、零点、软件版本、时间）。`bench_capture.py` 会自动写 sidecar；拓扑默认记“轴数 @ 部署”，从站型号/编号用 `--topology` 写明。手工跑的要补。
 - **测试必须落盘**：每次真机测试都要有逐拍 CSV。跑法：
   `python3 ~/arm-tools/bench_capture.py --deployment <部署> --kind {quad45,base20,j1_180} --out /tmp/x.csv`，
-  再用 `python tools/fetch_bench.py /tmp/x.csv data/bench/x_<日期>.csv` 拉回仓库。
-  2026-11-09 第一批测试只在终端里丢掉过，逐拍数据已不可恢复：`quad45_20261109.csv`、`j1_180_20261109.csv`、`base20_20261109.csv` 是重跑后的。
+  再用 `python tools/fetch_bench.py /tmp/x.csv data/bench/x_<日期>.csv` 拉回仓库（CSV 与同名 `.meta.json` 一起拉，sidecar 里的 `csv` 字段会改写成入库文件名）。
+  2026-11-09 第一批测试只在终端里丢掉过，逐拍数据已不可恢复：`quad45_20261109.csv`、`j1_180_90degs_20261109.csv`、`base20_20261109.csv` 是重跑后的。
 
-- 唯一说明书就是本文件；改动并入对应小节，不新建 md。
-- 目录按角色入桶：`src/ tests/ tools/ data/ external/`；路径从仓库根派生，不写死。
+- README 是唯一**用户说明书**；架构决策与 IPC 契约以 `docs/`、`contracts/` 为准，README 只放指针，同一事实不重复写。
+- 目录按角色入桶：`src/ tests/ tools/ data/ external/`；架构与契约另放 `docs/`、`contracts/`；路径从仓库根派生，不写死。
 - 实测数据源：`data/bench/joint-test-result.json`，`config.py` 从它派生。
 
 MIT，Copyright (c) 2026 Lossop1。

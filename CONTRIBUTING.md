@@ -10,6 +10,10 @@ python tests/test_ik.py
 python tests/test_traj.py
 python tests/test_tcp_ik.py
 python tests/test_arm_control.py
+python tests/test_generality.py
+python tests/test_ipc_contract.py
+python tests/test_status_adapter.py
+python tests/test_e2e_bench.py --backend sim
 python tools/validate_urdf.py --deep
 python src/robot/demos/run_all.py
 ```
@@ -29,4 +33,6 @@ python src/robot/demos/run_all.py
 
 ## 文档
 
-只维护 `README.md` 一份。同一事实只写一处，避免漂移。
+- `README.md` 是唯一**用户说明书**：怎么装、怎么跑、台架流程。
+- 架构决策放 `docs/adr/`，系统契约放 `docs/`，跨语言契约放 `contracts/`。
+- 同一事实只写一处：README 只放指针，不复制契约细节。
