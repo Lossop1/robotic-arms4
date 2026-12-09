@@ -21,34 +21,10 @@ from pathlib import Path
 
 EMASTER = Path(os.environ.get("EMASTER_SRC", "/home/orangepi/ethercat-master"))
 sys.path.insert(0, str(EMASTER / "tools"))
+sys.path.insert(0, str(Path(__file__).resolve().parent))
 from setpoint_send import encode_record, setpoint_socket_path  # noqa: E402
-
-COUNTS_PER_DEG = 16384 * 28 / 360.0
-
-
-def command_cmd(sock_path, cmd, timeout=1.0):
-    s = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
-    s.settimeout(timeout)
-    try:
-        s.connect(sock_path)
-        s.sendall((cmd + "\n").encode())
-        data = b""
-        t0 = time.time()
-        while time.time() - t0 < timeout:
-            try:
-                ch = s.recv(8192)
-            except socket.timeout:
-                break
-            if not ch:
-                break
-            data += ch
-            if data.endswith(b"\n"):
-                break
-        return data.decode("utf-8", "replace").strip()
-    except OSError:
-        return ""
-    finally:
-        s.close()
+from drive_bus import command_cmd  # noqa: E402
+from robot_profile import DEFAULT_PROFILE, RobotProfile  # noqa: E402
 
 
 def parse_axis(line):
@@ -87,7 +63,9 @@ def main():
     ap.add_argument("--mode", type=int, default=8)
     ap.add_argument("--max-err-deg", type=float, default=5.0)
     ap.add_argument("--out", default="/tmp/bench-traj.csv")
+    ap.add_argument("--profile", default=str(DEFAULT_PROFILE))
     args = ap.parse_args()
+    cpd = RobotProfile.load(args.profile).counts_per_deg
 
     cmd_sock = f"/tmp/emaster-{args.deployment}.sock"
     sp_sock = setpoint_socket_path(args.deployment)
@@ -100,7 +78,7 @@ def main():
         print(f"读不到位置：{st0!r}", file=sys.stderr)
         return 1
     p0 = int(float(st0["pos"]))
-    total = args.deg * COUNTS_PER_DEG
+    total = args.deg * cpd
     print(f"起点 {p0}，目标 {p0 + total:.0f}，{args.duration_ms} ms，{args.hz:.0f} Hz，"
           f"速度前馈={args.vel_ff}", file=sys.stderr)
 
@@ -147,8 +125,8 @@ def main():
             if pos == pos and abs(pos - p0) > abs(total) * 1.5 + 3000:
                 aborted = f"越界保护 pos={pos:.0f}"
                 break
-            if pos == pos and plan == plan and abs(pos - plan) > args.max_err_deg * COUNTS_PER_DEG:
-                aborted = f"跟随误差 {abs(pos - plan) / COUNTS_PER_DEG:.2f}°"
+            if pos == pos and plan == plan and abs(pos - plan) > args.max_err_deg * cpd:
+                aborted = f"跟随误差 {abs(pos - plan) / cpd:.2f}°"
                 break
 
     time.sleep(0.15)
@@ -164,7 +142,7 @@ def main():
     good = [r for r in rows if r[1] == r[1]]
     print(f"采 {len(rows)} 行（有效 {len(good)}）-> {args.out}", file=sys.stderr)
     if len(good) >= 2:
-        print(f"位移 {(good[-1][1] - p0) / COUNTS_PER_DEG:.3f}°（目标 {args.deg:.3f}°），"
+        print(f"位移 {(good[-1][1] - p0) / cpd:.3f}°（目标 {args.deg:.3f}°），"
               f"轮询 {len(good) / max(0.1, good[-1][0]):.0f} Hz", file=sys.stderr)
     if aborted:
         print("中止：" + aborted, file=sys.stderr)

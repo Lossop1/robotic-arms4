@@ -1,0 +1,17 @@
+{
+  "calibration_id": "sim6-nominal",
+  "robot_id": "sim6",
+  "date": "2026-12-09",
+  "homed": true,
+  "note": "仿真臂的名义标定：零位全 0，方向全 +1。",
+  "joints": {
+    "J1": {"sign": 1.0, "offset_deg": 0.0},
+    "J2": {"sign": 1.0, "offset_deg": 0.0},
+    "J3": {"sign": 1.0, "offset_deg": 0.0},
+    "J4": {"sign": 1.0, "offset_deg": 0.0},
+    "J5": {"sign": 1.0, "offset_deg": 0.0},
+    "J6": {"sign": 1.0, "offset_deg": 0.0}
+  },
+  "tcp_mm": [700.0, 0.0, 200.0],
+  "backlash_deg": 0.0
+}

@@ -1,4 +1,9 @@
 {
+  "schema_version": 2,
+  "robot_id": "r4",
+  "profile": "tools/profiles/r4.json",
+  "profile_sha256": null,
+  "calibration_id": "r4-bench-unhomed",
   "date": "2026-11-09 14:54",
   "host": "orangepi6plus",
   "deployment": "arm4-idle",
@@ -6,8 +11,10 @@
   "axes": 4,
   "kind": "quad45",
   "speed_deg_s": 15.0,
-  "counts_per_deg": 455.1111,
+  "counts_per_deg": 1274.3111,
   "start_pos_counts": [79117, 409834, 2508, 431],
+  "temp_zero_deg": null,
+  "zero_note": "未单独记录绝对角；临时零点=采集时的位形（见 start_pos_counts）",
   "rows": 1200,
   "csv": "quad45_20261109.csv",
   "params": {

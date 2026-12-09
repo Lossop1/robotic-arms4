@@ -104,7 +104,7 @@ IDENT = (1.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 1.0)
 class Chain:
     """串行链：links[0]=base, links[i]=第 i 个运动连杆"""
 
-    def __init__(self, urdf: Path | None = None):
+    def __init__(self, urdf: Path | None = None, limits: dict | None = None):
         urdf = Path(urdf or C.URDF)
         robot = etree.parse(str(urdf)).getroot()
 
@@ -159,11 +159,21 @@ class Chain:
             raise SystemExit("fixed 关节必须都在链尾（当前实现假定如此）")
         self.base_mass = links[self.names[0]]["mass"]
 
-        self.q_min = np.radians([j["q_min"] for j in C.JOINTS[: self.n]])
-        self.q_max = np.radians([j["q_max"] for j in C.JOINTS[: self.n]])
-        self.v_max = np.array([j["v_max"] for j in C.JOINTS[: self.n]])
-        self.a_max = np.array([j["a_max"] for j in C.JOINTS[: self.n]])
-        self.j_max = np.array([j["j_max"] for j in C.JOINTS[: self.n]])
+        if limits is None:
+            self.q_min = np.radians([j["q_min"] for j in C.JOINTS[: self.n]])
+            self.q_max = np.radians([j["q_max"] for j in C.JOINTS[: self.n]])
+            self.v_max = np.array([j["v_max"] for j in C.JOINTS[: self.n]])
+            self.a_max = np.array([j["a_max"] for j in C.JOINTS[: self.n]])
+            self.j_max = np.array([j["j_max"] for j in C.JOINTS[: self.n]])
+        else:
+            self.q_min = np.radians(np.asarray(limits["q_min_deg"], float)[: self.n])
+            self.q_max = np.radians(np.asarray(limits["q_max_deg"], float)[: self.n])
+            self.v_max = np.asarray(limits.get("v_max_rad_s", [0.0] * self.n),
+                                    float)[: self.n]
+            self.a_max = np.asarray(limits.get("a_max_rad_s2", [0.0] * self.n),
+                                    float)[: self.n]
+            self.j_max = np.asarray(limits.get("j_max_rad_s3", [0.0] * self.n),
+                                    float)[: self.n]
         self.parent_idx = [-1]
         for k in range(1, len(self.joints)):
             self.parent_idx.append(k - 1)

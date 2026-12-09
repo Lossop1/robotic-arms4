@@ -1,0 +1,15 @@
+{
+  "calibration_id": "r4-bench-unhomed",
+  "robot_id": "r4",
+  "date": "2026-11-09",
+  "homed": false,
+  "note": "台架未标零：临时零点=采集位形，软限位不生效。装配后按 arm_control.py home --kind datum 的读数生成新的标定文件。",
+  "joints": {
+    "J1": {"sign": 1.0, "offset_deg": 0.0},
+    "J2": {"sign": 1.0, "offset_deg": 0.0},
+    "J3": {"sign": 1.0, "offset_deg": 0.0},
+    "J4": {"sign": 1.0, "offset_deg": 0.0}
+  },
+  "tcp_mm": [304.0, 0.0, 530.0],
+  "backlash_deg": null
+}

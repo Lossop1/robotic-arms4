@@ -13,37 +13,32 @@
     arm.move_rel(dx=10, dz=-5)    底座系相对移动
     arm.power_off()               停流、等目标超时、确认状态
 
+通用性的三个接缝（换机器只换这三样）：
+  RobotProfile  机器人档案（tools/profiles/*.json）+ 标定（tools/calibrations/*.json）
+  DriveBus      驱动总线（drive_bus.py：unix EtherCAT / tcp 假主站）
+  Kinematics    运动学后端（ik_backends.py：R4 闭式 / URDF 数值）
+本文件只写状态机与保护逻辑，不再写死轴数、counts/度、限位或机型公式。
+
 安全：每拍过 Guard（软限位 / 跟随误差 / 目标突变 / 停滞），另有急停文件
 （`--estop-file`，文件存在即停）——真机还没接硬件急停，先用它当软件闸。
-
-传输：unix（香橙派，主站的 /tmp/emaster-<dep>.sock）或 tcp（本机联调用）。
-单位：对外 mm/度，对内 counts（455.11 counts/度）与弧度。
 """
 from __future__ import annotations
 
 import argparse
 import json
 import math
-import os
-import re
-import socket
-import struct
 import sys
 import time
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-import tcp_ik as T  # noqa: E402
+from drive_bus import (DriveBus, TcpBus, UnixEtherCATBus,  # noqa: E402
+                       command_cmd, encode_record, parse_status)
+from ik_backends import build_kinematics  # noqa: E402
+from robot_profile import DEFAULT_PROFILE, RobotProfile  # noqa: E402
 
-CPD = 16384 * 28 / 360.0      # counts/度
-_HEADER = struct.Struct("<2sBBHHQQ")
-_AXIS = struct.Struct("<bBHiiiii")
-
-
-def encode_record(seq, ts_ns, axes, mode=8):
-    rec = _HEADER.pack(b"ES", 1, 0, _HEADER.size + _AXIS.size * len(axes), len(axes), seq, ts_ns)
-    return rec + b"".join(_AXIS.pack(mode, 0, 0, q, dq, tau, kp, kd)
-                          for q, dq, tau, kp, kd in axes)
+# 兼容旧引用（tests / 脚本里的 AC.CPD）；实际换算以 profile 为准。
+CPD = 16384 * 28 / 360.0
 
 
 class Guard:
@@ -98,100 +93,64 @@ class Guard:
 
 
 class Arm:
-    def __init__(self, deployment=None, axes=3, transport="unix", sign=None, offset=None,
-                 qmin=None, qmax=None, hz=200.0, estop_file=None, verbose=True, homed=False):
+    def __init__(self, profile: RobotProfile | None = None, deployment=None,
+                 axes=None, transport="unix", sign=None, offset=None,
+                 qmin=None, qmax=None, hz=None, estop_file=None, verbose=True,
+                 homed=None, bus: DriveBus | None = None):
+        prof = profile or RobotProfile.load(DEFAULT_PROFILE)
+        if axes is not None or sign is not None or offset is not None or hz is not None \
+                or homed is not None:
+            prof = prof.with_overrides(axes=axes, sign=sign, offset=offset,
+                                       hz=hz, homed=homed)
+        self.profile = prof
+        self.n = prof.n
         self.dep = deployment
-        self.n = axes
         self.transport = transport
-        self.sign = (sign or [1.0] * axes)[:axes]
-        self.offset = (offset or [0.0] * axes)[:axes]
-        self.qmin = (qmin or [-170, -90, -135, -180])[:axes]
-        self.qmax = (qmax or [170, 100, 100, 180])[:axes]
-        self.hz = hz
+        self.sign = [j.sign for j in prof.joints]
+        self.offset = [j.offset_deg for j in prof.joints]
+        self.qmin = list(qmin) if qmin is not None else [j.q_min_deg for j in prof.joints]
+        self.qmax = list(qmax) if qmax is not None else [j.q_max_deg for j in prof.joints]
+        self.hz = float(hz or prof.control_hz)
+        self.cpd = prof.counts_per_deg
         self.estop_file = estop_file
         self.verbose = verbose
-        # 未标零时，counts/CPD 得到的绝对角没有物理意义，拿它比 URDF 限位必然误报；
-        # 标过零（offset 非全零）或显式 --homed 之后才启用软限位。
-        self.homed = homed or any(abs(o) > 1e-9 for o in self.offset)
-        self.guard = Guard(axes, self.qmin, self.qmax, use_limits=self.homed)
+        self.homed = prof.homed
+        self.guard = Guard(self.n, self.qmin, self.qmax,
+                           follow_deg=prof.safety.follow_err_deg,
+                           jump_deg=prof.safety.jump_deg,
+                           stall_s=prof.safety.stall_s,
+                           use_limits=self.homed)
         if not self.homed and verbose:
             print("未标零：软限位不生效（只剩跟随误差/停滞/突变保护）；标零后自动启用")
+        self.kin = build_kinematics(prof, self.n)
+        self.bus = bus or self._make_bus()
         self.seq = 0
-        self.sp = None
-        self.cmd_sock = None
+
+    def _make_bus(self) -> DriveBus:
+        if self.transport == "unix":
+            return UnixEtherCATBus(self.dep, self.n)
+        return TcpBus(self.n)
 
     # ------------------------------------------------------------ 通信
     def _connect(self):
-        if self.transport == "unix":
-            if not self.dep:
-                raise SystemExit("unix 传输需要 --deployment")
-            self.cmd_sock = f"/tmp/emaster-{self.dep}.sock"
-            self.sp_path = f"/tmp/emaster-{self.dep}-sp.sock"
-            if not Path(self.sp_path).exists():
-                raise SystemExit(f"设点口不存在：{self.sp_path}（主站要以 EMASTER_SETPOINT=1 起）")
-        else:
-            self.cmd_sock = None
-            self.sp_path = None
-        self.sp = socket.socket(socket.AF_INET if self.transport == "tcp" else socket.AF_UNIX,
-                                socket.SOCK_STREAM if self.transport == "tcp" else socket.SOCK_SEQPACKET)
-        if self.transport == "tcp":
-            self.sp.connect(("127.0.0.1", int(os.environ.get("ARM_SP_PORT", "47801"))))
-        else:
-            self.sp.connect(self.sp_path)
+        if getattr(self.bus, "sp", None) is None:
+            self.bus.open()
 
     def status(self):
-        s = socket.socket(socket.AF_INET if self.transport == "tcp" else socket.AF_UNIX,
-                          socket.SOCK_STREAM)
-        s.settimeout(2.0)
-        try:
-            if self.transport == "tcp":
-                s.connect(("127.0.0.1", int(os.environ.get("ARM_CMD_PORT", "47800"))))
-            else:
-                s.connect(self.cmd_sock)
-            s.sendall(b"status\n")
-            buf = b""
-            while not buf.endswith(b"\n"):
-                ch = s.recv(16384)
-                if not ch:
-                    break
-                buf += ch
-        finally:
-            s.close()
-        return self.parse(buf.decode("utf-8", "replace").strip())
+        return self.bus.status()
 
     def parse(self, line):
-        top, axes = {}, [{} for _ in range(self.n)]
-        for part in line.split("|"):
-            if len(part) > 3 and part[0] == "a" and part[1].isdigit() and part[2] == ":":
-                i = int(part[1]) - 1
-                if 0 <= i < self.n:
-                    for kv in part[3:].split(","):
-                        if "=" in kv:
-                            k, v = kv.split("=", 1)
-                            try:
-                                axes[i][k] = float(v)
-                            except ValueError:
-                                axes[i][k] = v
-            elif "=" in part:
-                for kv in re.split(r"[ ,]+", part):
-                    if "=" in kv:
-                        k, v = kv.split("=", 1)
-                        try:
-                            top[k] = float(v)
-                        except ValueError:
-                            top[k] = v
-        pos = [a.get("pos") for a in axes]
-        return dict(top=top, axes=axes, pos=pos,
-                    enabled=bool(top.get("enabled", 0)),
-                    state=int(top.get("state", 0)),
-                    wkc=top.get("wkc"), wkc_expect=top.get("wkc_expect"))
+        """兼容旧调用：解析一行 status。"""
+        return parse_status(line, self.n)
 
     # ------------------------------------------------------------ 单位换算
     def counts(self, q_deg):
-        return [(q_deg[i] * self.sign[i] + self.offset[i]) * CPD for i in range(self.n)]
+        return [(q_deg[i] * self.sign[i] + self.offset[i]) * self.cpd
+                for i in range(self.n)]
 
     def joints(self, pos_counts):
-        return [(pos_counts[i] / CPD - self.offset[i]) * self.sign[i] for i in range(self.n)]
+        return [(pos_counts[i] / self.cpd - self.offset[i]) * self.sign[i]
+                for i in range(self.n)]
 
     # ------------------------------------------------------------ 流
     def _tick(self, targets, ticks, check=True):
@@ -201,8 +160,7 @@ class Arm:
             if self.estop_file and Path(self.estop_file).exists():
                 raise RuntimeError(f"急停文件存在：{self.estop_file}")
             self.seq += 1
-            self.sp.send(encode_record(self.seq, time.time_ns(),
-                                       [(int(round(c)), 0, 0, 0, 0) for c in targets], mode=8))
+            self.bus.send(self.seq, time.time_ns(), targets, mode=8)
             if check and k % 5 == 0:
                 st = self.status()
                 q_now = self.joints(st["pos"])
@@ -239,13 +197,7 @@ class Arm:
             print(f"保持 {seconds:.1f}s 完成")
 
     def power_off(self, wait=0.6):
-        old = self.sp
-        self.sp = None
-        try:
-            if old:
-                old.close()
-        except OSError:
-            pass
+        self.bus.close()
         # 设点停发后，主站按 external_target_timeout_ms 处理；这里只确认状态回没回
         time.sleep(wait)
         st = self.status()
@@ -262,7 +214,7 @@ class Arm:
             q = self.joints(st["pos"])
             vals = {f"J{i+1}": round(q[i], 4) for i in range(self.n)}
             print("当前编码器读数（度）：", json.dumps(vals, ensure_ascii=False))
-            print("把这个数写进 config 的 offset（取负）即为该位的零位。")
+            print("把这个数写进标定文件 joints.<name>.offset_deg（取负）即为该位的零位。")
             return vals
 
         # stall：慢速顶到机械端
@@ -304,7 +256,7 @@ class Arm:
             report.append(dict(axis=i + 1, plus_deg=round(d[0], 3), minus_deg=round(d[1], 3),
                                sign_ok=sign_ok))
             print(f"J{i+1}: +{deg}° -> {d[0]:+.3f}°, -{deg}° -> {d[1]:+.3f}°  "
-                  f"{'方向一致' if sign_ok else '方向相反（--sign 要改 -1）'}")
+                  f"{'方向一致' if sign_ok else '方向相反（标定 sign 要改 -1）'}")
         return report
 
     # ------------------------------------------------------------ 停稳判据
@@ -349,28 +301,31 @@ class Arm:
         return q1[i] - q0[i]
 
     # ------------------------------------------------------------ 底座系移动
-    JOINT_VMAX_DEG_S = (92.0, 92.0, 92.0, 171.0)   # 与 config.JOINTS 的 v_max 一致
-
     def _goto_tcp(self, p_mm, roll_deg, seconds, speed_deg_s=None):
+        if self.profile.task == "position" and abs(roll_deg) > 1e-9:
+            print("注意：profile.task=position，roll 被忽略")
+            roll_deg = 0.0
         if self.n < 4 and abs(roll_deg) > 1e-9:
             print(f"注意：本机 {self.n} 轴，第 4 轴（工具滚转）未接，roll={roll_deg:+.1f}° 被忽略")
             roll_deg = 0.0
         st = self.status()
-        q_cur = self.joints(st["pos"]) + [0.0] * max(0, 4 - self.n)
+        q_cur = self.joints(st["pos"])
         q_ref = [math.radians(v) for v in q_cur]
-        res = T.ik([v / 1000.0 for v in p_mm], roll=math.radians(roll_deg), q_ref=q_ref)
-        if not res["ok"]:
-            raise RuntimeError("不可达：" + res["reason"])
+        res = self.kin.ik([v / 1000.0 for v in p_mm], roll=math.radians(roll_deg),
+                          q_ref=q_ref)
+        if not res.get("ok"):
+            raise RuntimeError("不可达：" + res.get("reason", ""))
         q_new = [math.degrees(v) for v in res["q"]]
         q_start = q_cur[:self.n]
         q_goal = q_new[:self.n]
         # 速度钳制：以"最慢的那根轴不能超过给定速度"为约束反推时长
         dq = max(abs(q_goal[i] - q_start[i]) for i in range(self.n))
         if speed_deg_s:
+            vmax = [j.v_max_deg_s for j in self.profile.joints]
             over = [i + 1 for i in range(self.n)
                     if abs(q_goal[i] - q_start[i]) > 0
                     and abs(q_goal[i] - q_start[i]) / max(1e-6, dq) * speed_deg_s
-                    > self.JOINT_VMAX_DEG_S[i]]
+                    > vmax[i]]
             if over:
                 raise RuntimeError(f"超关节速度上限：{over}")
             seconds = max(0.05, dq / speed_deg_s)
@@ -384,8 +339,8 @@ class Arm:
             self._tick(self.counts(q), 1)
         self.wait_settled()                                   # 等停稳再量误差
         st = self.status()
-        q_end = self.joints(st["pos"]) + [0.0] * max(0, 4 - self.n)
-        p_end = [v * 1000 for v in T.fk([math.radians(v) for v in q_end])]
+        q_end = self.joints(st["pos"])
+        p_end = [v * 1000 for v in self.kin.fk([math.radians(v) for v in q_end])]
         err = math.dist(p_end, p_mm)
         print(f"目标 ({p_mm[0]:.1f},{p_mm[1]:.1f},{p_mm[2]:.1f}) mm  "
               f"实际 ({p_end[0]:.1f},{p_end[1]:.1f},{p_end[2]:.1f}) mm  误差 {err:.2f} mm")
@@ -396,8 +351,8 @@ class Arm:
 
     def move_rel(self, dx=0.0, dy=0.0, dz=0.0, droll=0.0, seconds=1.0, speed_deg_s=None):
         st = self.status()
-        q = self.joints(st["pos"]) + [0.0] * max(0, 4 - self.n)
-        p = [v * 1000 for v in T.fk([math.radians(v) for v in q])]
+        q = self.joints(st["pos"])
+        p = [v * 1000 for v in self.kin.fk([math.radians(v) for v in q])]
         p = [p[0] + dx, p[1] + dy, p[2] + dz]
         print(f"相对移动 -> {p[0]:.1f},{p[1]:.1f},{p[2]:.1f}")
         return self._goto_tcp(p, droll, seconds, speed_deg_s)
@@ -405,13 +360,17 @@ class Arm:
 
 def main():
     ap = argparse.ArgumentParser(description="真机运动外壳（状态机 / 回零 / 方向 / 底座系移动）")
+    ap.add_argument("--profile", default=str(DEFAULT_PROFILE),
+                    help="机器人档案 JSON（默认 tools/profiles/r4.json）")
     ap.add_argument("--deployment")
-    ap.add_argument("--axes", type=int, default=3)
+    ap.add_argument("--axes", type=int, default=3,
+                    help="覆盖 profile 的轴数（台架三轴用 3；装配后传 4）")
     ap.add_argument("--transport", choices=["unix", "tcp"], default="unix")
-    ap.add_argument("--sign", default="1,1,1,1")
-    ap.add_argument("--offset", default="0,0,0,0")
+    ap.add_argument("--sign", default=None, help="逗号分隔，覆盖标定方向，如 1,-1,1")
+    ap.add_argument("--offset", default=None, help="逗号分隔，覆盖标定零位（度）")
     ap.add_argument("--estop-file", default="/tmp/arm-estop")
-    ap.add_argument("--homed", action="store_true", help="已标零，启用软限位")
+    ap.add_argument("--homed", action="store_true", default=None,
+                    help="强制认为已标零（启用软限位）")
     sub = ap.add_subparsers(dest="cmd", required=True)
     sub.add_parser("status")
     sub.add_parser("power-on")
@@ -436,10 +395,12 @@ def main():
     p.add_argument("--speed", type=float, default=15.0, help="关节速度上限 °/s")
 
     args = ap.parse_args()
-    arm = Arm(deployment=args.deployment, axes=args.axes, transport=args.transport,
-              sign=[float(v) for v in args.sign.split(",")],
-              offset=[float(v) for v in args.offset.split(",")],
-              estop_file=args.estop_file, homed=args.homed)
+    sign = [float(v) for v in args.sign.split(",")] if args.sign else None
+    offset = [float(v) for v in args.offset.split(",")] if args.offset else None
+    prof = RobotProfile.load(args.profile)
+    arm = Arm(profile=prof, deployment=args.deployment, axes=args.axes,
+              transport=args.transport, sign=sign, offset=offset,
+              estop_file=args.estop_file, homed=True if args.homed else None)
 
     if args.cmd == "status":
         st = arm.status()

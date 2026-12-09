@@ -1,0 +1,41 @@
+{
+  "schema_version": 2,
+  "robot_id": "sim6",
+  "name": "sim6 六轴串联臂（通用性验收）",
+  "topology": "serial-6r",
+  "urdf": "data/models/sim6_urdf/urdf/sim6.urdf",
+  "kinematics": "numeric-dls",
+  "task": "position",
+  "actuator": {
+    "model": "sim-generic",
+    "gear_ratio": 100.0,
+    "counts_per_motor_rev": 3600,
+    "counts_per_output_rev": 360000,
+    "counts_per_deg": 1000.0,
+    "v_out_max_deg_s": 180.0,
+    "torque_permille_base_nm": 10.0
+  },
+  "joints": [
+    {"name": "J1", "axis": [0, 0, 1], "q_min_deg": -150.0, "q_max_deg": 150.0,
+     "v_max_rad_s": 1.5, "a_max_rad_s2": 5.0, "j_max_rad_s3": 30.0},
+    {"name": "J2", "axis": [0, 1, 0], "q_min_deg": -150.0, "q_max_deg": 150.0,
+     "v_max_rad_s": 1.5, "a_max_rad_s2": 5.0, "j_max_rad_s3": 30.0},
+    {"name": "J3", "axis": [0, 1, 0], "q_min_deg": -150.0, "q_max_deg": 150.0,
+     "v_max_rad_s": 1.5, "a_max_rad_s2": 5.0, "j_max_rad_s3": 30.0},
+    {"name": "J4", "axis": [1, 0, 0], "q_min_deg": -180.0, "q_max_deg": 180.0,
+     "v_max_rad_s": 2.0, "a_max_rad_s2": 6.0, "j_max_rad_s3": 40.0},
+    {"name": "J5", "axis": [0, 1, 0], "q_min_deg": -150.0, "q_max_deg": 150.0,
+     "v_max_rad_s": 1.5, "a_max_rad_s2": 5.0, "j_max_rad_s3": 30.0},
+    {"name": "J6", "axis": [0, 0, 1], "q_min_deg": -180.0, "q_max_deg": 180.0,
+     "v_max_rad_s": 2.0, "a_max_rad_s2": 6.0, "j_max_rad_s3": 40.0}
+  ],
+  "safety": {
+    "q_margin_deg": 1.0,
+    "follow_err_deg": 30.0,
+    "jump_deg": 5.0,
+    "stall_s": 0.3,
+    "watchdog_ms": 200.0
+  },
+  "control": {"hz": 200.0, "default_speed_deg_s": 15.0},
+  "calibration": "calibrations/sim6-nominal.json"
+}

@@ -58,7 +58,8 @@ def _planar(du, dz, elbow):
     return q2, q3, r, s
 
 
-def ik(p, roll=0.0, q_ref=None, elbow="auto", use_limits=True, margin_deg=MARGIN_DEG):
+def ik(p, roll=0.0, q_ref=None, elbow="auto", use_limits=True, margin_deg=MARGIN_DEG,
+       q_min_deg=None, q_max_deg=None):
     """底座坐标 p=(x,y,z) 米 + 工具自转 roll(弧度) → 关节角。
 
     返回 dict：ok / q / reason / branch / flip / r / sin_q3 / candidates。
@@ -68,8 +69,12 @@ def ik(p, roll=0.0, q_ref=None, elbow="auto", use_limits=True, margin_deg=MARGIN
     q1_0 = math.atan2(y, x)
     u0 = math.hypot(x, y)
     dz = z - Z_J2
-    lo = [math.radians(v + margin_deg) for v in Q_MIN_DEG]
-    hi = [math.radians(v - margin_deg) for v in Q_MAX_DEG]
+    qmin = list(Q_MIN_DEG if q_min_deg is None else q_min_deg)
+    qmax = list(Q_MAX_DEG if q_max_deg is None else q_max_deg)
+    qmin += list(Q_MIN_DEG[len(qmin):])          # 不足 4 轴时用默认值补齐
+    qmax += list(Q_MAX_DEG[len(qmax):])
+    lo = [math.radians(v + margin_deg) for v in qmin]
+    hi = [math.radians(v - margin_deg) for v in qmax]
 
     cands = []
     yaws = [(q1_0, u0)]

@@ -17,7 +17,10 @@ import math
 from pathlib import Path
 
 ROOT = next(p for p in Path(__file__).resolve().parents if (p / ".git").exists())
-URDF = ROOT / "data" / "models" / "r4_urdf" / "urdf" / "r4.urdf"
+
+# 机器人几何/限位/执行器与真机运行时共用同一份档案（tools/profiles/r4.json）。
+_PROFILE = json.loads((ROOT / "tools" / "profiles" / "r4.json").read_text(encoding="utf-8"))
+URDF = ROOT / _PROFILE["urdf"]
 
 TEST_PATH = ROOT / "data" / "bench" / "joint-test-result.json"
 JOINT_TEST = json.loads(TEST_PATH.read_text(encoding="utf-8"))
@@ -91,18 +94,15 @@ def kd_for(m_eff: float, zeta: float = 1.0) -> float:
 
 
 # ===================================================================== 关节
-# 符号与 URDF 一致：J1 +Z，J2 +Y，J3 +Y，J4 +X
-# ⚠ 本臂**无机械限位**，关节可连续旋转。这里的 q_min/q_max 是**软件限位**（防绕线/自碰），
-#   不是机械行程；上机前按线缆余量和干涉实测收紧。
+# 符号与 URDF 一致：J1 +Z，J2 +Y，J3 +Y，J4 +X。
+# ⚠ 本臂**无机械限位**，关节可连续旋转；profile 里的 q_min/q_max 是**软件限位**
+#   （防绕线/自碰），不是机械行程；上机前按线缆余量和干涉实测收紧。
 JOINTS = [
-    dict(name="J1", axis=(0, 0, 1), q_min=-170.0, q_max=170.0,
-         v_max=1.6, a_max=6.0, j_max=40.0, zeta=1.0),
-    dict(name="J2", axis=(0, 1, 0), q_min=-90.0, q_max=100.0,
-         v_max=1.6, a_max=6.0, j_max=40.0, zeta=1.0),
-    dict(name="J3", axis=(0, 1, 0), q_min=-135.0, q_max=100.0,
-         v_max=1.6, a_max=8.0, j_max=50.0, zeta=1.0),
-    dict(name="J4", axis=(1, 0, 0), q_min=-180.0, q_max=180.0,
-         v_max=3.0, a_max=15.0, j_max=100.0, zeta=1.0),
+    dict(name=j["name"], axis=tuple(j["axis"]),
+         q_min=j["q_min_deg"], q_max=j["q_max_deg"],
+         v_max=j["v_max_rad_s"], a_max=j["a_max_rad_s2"],
+         j_max=j["j_max_rad_s3"], zeta=j.get("zeta", 1.0))
+    for j in _PROFILE["joints"]
 ]
 
 # ===================================================================== 系统形态（已定）

@@ -10,21 +10,36 @@
   - power_off 后不再使能（或明确报告仍使能）
 """
 import os
+import socket
 import subprocess
 import sys
 import time
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 PY = sys.executable
-ENV = dict(os.environ, PYTHONIOENCODING="utf-8", ARM_CMD_PORT="47810", ARM_SP_PORT="47811")
-os.environ['ARM_CMD_PORT'] = '47810'
-os.environ['ARM_SP_PORT'] = '47811'
+
+
+def _free_ports(n):
+    socks = [socket.socket(socket.AF_INET, socket.SOCK_STREAM) for _ in range(n)]
+    for s in socks:
+        s.bind(("127.0.0.1", 0))
+    ports = [s.getsockname()[1] for s in socks]
+    for s in socks:
+        s.close()
+    return ports
+
+
+CMD_PORT, SP_PORT = _free_ports(2)
+ENV = dict(os.environ, PYTHONIOENCODING="utf-8",
+           ARM_CMD_PORT=str(CMD_PORT), ARM_SP_PORT=str(SP_PORT))
+os.environ['ARM_CMD_PORT'] = str(CMD_PORT)
+os.environ['ARM_SP_PORT'] = str(SP_PORT)
 sys.path.insert(0, os.path.join(ROOT, "tools"))
 
 master = subprocess.Popen(
     [PY, os.path.join(ROOT, "tools", "sim_master.py"),
      "--plant", "lag", "--transport", "tcp", "--axes", "3",
-     "--cmd-port", "47810", "--sp-port", "47811", "--seconds", "40"],
+     "--cmd-port", str(CMD_PORT), "--sp-port", str(SP_PORT), "--seconds", "40"],
     stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
     text=True, encoding="utf-8", errors="replace", env=ENV)
 time.sleep(2.0)

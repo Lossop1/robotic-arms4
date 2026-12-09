@@ -1,0 +1,37 @@
+{
+  "schema_version": 2,
+  "robot_id": "r4",
+  "name": "R4 四轴机械臂",
+  "topology": "serial-4r",
+  "urdf": "data/models/r4_urdf/urdf/r4.urdf",
+  "kinematics": "r4-closed-form",
+  "task": "position+roll",
+  "actuator": {
+    "model": "CyberBeast ISVD90RC-300B-100-70 (LZ12028)",
+    "gear_ratio": 28.0,
+    "counts_per_motor_rev": 16384,
+    "counts_per_output_rev": 458752,
+    "counts_per_deg": 1274.311111111111,
+    "v_out_max_deg_s": 660.0,
+    "torque_permille_base_nm": 10.0
+  },
+  "joints": [
+    {"name": "J1", "axis": [0, 0, 1], "q_min_deg": -170.0, "q_max_deg": 170.0,
+     "v_max_rad_s": 1.6, "a_max_rad_s2": 6.0, "j_max_rad_s3": 40.0, "zeta": 1.0},
+    {"name": "J2", "axis": [0, 1, 0], "q_min_deg": -90.0, "q_max_deg": 100.0,
+     "v_max_rad_s": 1.6, "a_max_rad_s2": 6.0, "j_max_rad_s3": 40.0, "zeta": 1.0},
+    {"name": "J3", "axis": [0, 1, 0], "q_min_deg": -135.0, "q_max_deg": 100.0,
+     "v_max_rad_s": 1.6, "a_max_rad_s2": 8.0, "j_max_rad_s3": 50.0, "zeta": 1.0},
+    {"name": "J4", "axis": [1, 0, 0], "q_min_deg": -180.0, "q_max_deg": 180.0,
+     "v_max_rad_s": 3.0, "a_max_rad_s2": 15.0, "j_max_rad_s3": 100.0, "zeta": 1.0}
+  ],
+  "safety": {
+    "q_margin_deg": 3.0,
+    "follow_err_deg": 2.0,
+    "jump_deg": 5.0,
+    "stall_s": 0.3,
+    "watchdog_ms": 200.0
+  },
+  "control": {"hz": 200.0, "default_speed_deg_s": 15.0},
+  "calibration": "calibrations/r4-bench-unhomed.json"
+}
