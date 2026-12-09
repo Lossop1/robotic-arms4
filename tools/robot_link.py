@@ -173,6 +173,24 @@ class UdpRobotLink:
             self._send(ipc.CMD_ENABLE)
             self._drain(0.02)
 
+    def _wait_near(self, axis, goal_deg, tol=0.1, timeout=3.0):
+        """保持使能并等它真正停稳；驱动器梯形限速下固定等 0.3 s 不够。"""
+        deadline = time.monotonic() + timeout
+        last = None
+        while time.monotonic() < deadline:
+            self._send(ipc.CMD_ENABLE)
+            self._drain(0.02)
+            if self.state.state in ("fault", "estop"):
+                raise LinkError(f"运动中进入 {self.state.state}，"
+                                f"fault=0x{self.state.fault_code:04x}")
+            pos = self.position_deg()
+            cur = pos[axis]
+            if abs(cur - goal_deg) <= tol and (
+                    last is None or abs(cur - last) <= 0.01):
+                return True
+            last = cur
+        return False
+
     def jog(self, axis, deg, seconds=0.5):
         if not (1 <= axis <= self.n):
             raise LinkError(f"轴 {axis} 不在这台机器上")
@@ -189,7 +207,10 @@ class UdpRobotLink:
             self._target = [c0[j] + (cg[j] - c0[j]) * s for j in range(self.n)]
             self._send(ipc.CMD_ENABLE)
             self._drain(0.02)
-        self.hold(0.3)
+        self._target = cg
+        if not self._wait_near(i, q_goal[i]):
+            print(f"注意：J{axis} 3 s 内未到 {q_goal[i]:.3f}°（当前 "
+                  f"{self.position_deg()[i]:.3f}°）")
         return self.position_deg()[i] - q0[i]
 
     def disable(self, timeout=2.0):

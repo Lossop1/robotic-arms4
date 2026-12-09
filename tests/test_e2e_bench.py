@@ -140,7 +140,15 @@ def main():
     ap.add_argument("--deployment")
     ap.add_argument("--rt-exe", default=os.environ.get("RT_CPP_BIN"),
                     help="C++ 实时层可执行文件；不给则用 Python rt_ref")
+    ap.add_argument("--external-rt", action="store_true",
+                    help="实时层与仿真由调用方预先启动；本测试只跑 Link")
+    ap.add_argument("--rt-host", default="127.0.0.1",
+                    help="外部实时层的 UDP 地址")
+    ap.add_argument("--cmd-port", type=int, default=0,
+                    help="外部实时层的 UDP 命令端口（--external-rt 必填）")
     args = ap.parse_args()
+    if args.external_rt and not args.cmd_port:
+        raise SystemExit("--external-rt 需要 --cmd-port")
     if args.rt_exe:
         if not Path(args.rt_exe).exists():
             raise SystemExit(f"--rt-exe 不存在：{args.rt_exe}")
@@ -151,19 +159,23 @@ def main():
     rc = 0
     try:
         env = dict(os.environ, PYTHONIOENCODING="utf-8")
-        sim_cmd, sim_sp = free_tcp_ports(2)
-        rt_cmd = free_udp_port()
-        print(f"ports: sim={sim_cmd}/{sim_sp} rt-udp={rt_cmd}")
         profile = RobotProfile.load(DEFAULT_PROFILE).with_overrides(axes=3)
-        if args.backend == "sim":
-            sim, env = start_sim(sim_cmd, sim_sp)
-            time.sleep(1.5)
-        rt = start_rt(args.backend, args.deployment, env, rt_cmd,
-                      rt_exe=args.rt_exe, sim_cmd_port=sim_cmd,
-                      sim_sp_port=sim_sp, profile=profile)
-        time.sleep(1.2)
+        if args.external_rt:
+            rt_cmd = args.cmd_port
+            print(f"external-rt: {args.rt_host}:{rt_cmd}（不启动 sim/RT）")
+        else:
+            sim_cmd, sim_sp = free_tcp_ports(2)
+            rt_cmd = free_udp_port()
+            print(f"ports: sim={sim_cmd}/{sim_sp} rt-udp={rt_cmd}")
+            if args.backend == "sim":
+                sim, env = start_sim(sim_cmd, sim_sp)
+                time.sleep(1.5)
+            rt = start_rt(args.backend, args.deployment, env, rt_cmd,
+                          rt_exe=args.rt_exe, sim_cmd_port=sim_cmd,
+                          sim_sp_port=sim_sp, profile=profile)
+            time.sleep(1.2)
 
-        link = RL.UdpRobotLink(profile, cmd_port=rt_cmd)
+        link = RL.UdpRobotLink(profile, cmd_port=rt_cmd, host=args.rt_host)
         link.connect()
         print("连接：state=%s pos=%s" % (link.state.state, link.state.pos_counts))
 
