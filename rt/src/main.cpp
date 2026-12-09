@@ -10,16 +10,22 @@
 #include <memory>
 #include <string>
 #include <vector>
+#ifndef _WIN32
+#include <time.h>
+#endif
 
 #include "bus.hpp"
 #include "ipc_v1.hpp"
 #include "net.hpp"
+#include "shm.hpp"
 
 namespace {
 
 using Clock = std::chrono::steady_clock;
 
 struct Args {
+    std::string ipc = "udp";      // udp | shm
+    std::string shm_name = "rt";
     int cmd_port = 47850;
     std::string bus = "tcp";
     int sim_cmd_port = 47800;
@@ -34,6 +40,7 @@ struct Args {
     double margin_deg = 3.0;
     double hz = 200.0;
     double telemetry_hz = 50.0;
+    double status_hz = 0.0;       // 0 = 与 hz 相同（udp）/ 100 Hz（shm）
     double timeout_ms = 50.0;
     double duration = 60.0;
     bool homed = false;          // 未标零时绝对角无意义，不判绝对限位
@@ -63,7 +70,9 @@ Args parse_args(int argc, char** argv) {
         if (eq == std::string::npos)
             throw std::runtime_error("参数需要 --key=value：" + s);
         std::string k = s.substr(2, eq - 2), v = s.substr(eq + 1);
-        if (k == "cmd-port") a.cmd_port = std::stoi(v);
+        if (k == "ipc") a.ipc = v;
+        else if (k == "shm-name") a.shm_name = v;
+        else if (k == "cmd-port") a.cmd_port = std::stoi(v);
         else if (k == "bus") a.bus = v;
         else if (k == "sim-cmd-port") a.sim_cmd_port = std::stoi(v);
         else if (k == "sim-sp-port") a.sim_sp_port = std::stoi(v);
@@ -77,6 +86,7 @@ Args parse_args(int argc, char** argv) {
         else if (k == "margin") a.margin_deg = std::stod(v);
         else if (k == "hz") a.hz = std::stod(v);
         else if (k == "telemetry-hz") a.telemetry_hz = std::stod(v);
+        else if (k == "status-hz") a.status_hz = std::stod(v);
         else if (k == "timeout-ms") a.timeout_ms = std::stod(v);
         else if (k == "duration") a.duration = std::stod(v);
         else if (k == "homed") a.homed = (v != "0" && v != "false");
@@ -98,6 +108,12 @@ Args parse_args(int argc, char** argv) {
     for (int i = 0; i < a.axes; ++i)
         if (!(a.q_min[i] < a.q_max[i]))
             throw std::runtime_error("q-min 必须小于 q-max");
+    if (a.ipc != "udp" && a.ipc != "shm")
+        throw std::runtime_error("ipc 必须是 udp 或 shm");
+    if (a.status_hz <= 0)
+        a.status_hz = (a.ipc == "shm") ? 100.0 : a.hz;
+    if (a.hz <= 0 || a.telemetry_hz <= 0 || a.status_hz <= 0)
+        throw std::runtime_error("hz/telemetry-hz/status-hz 必须 > 0");
     return a;
 }
 
@@ -105,14 +121,34 @@ class ReferenceRt {
 public:
     ReferenceRt(Args args, std::unique_ptr<bus::Bus> bus)
         : a_(std::move(args)), bus_(std::move(bus)) {
-        udp_ = net::udp_bind(a_.cmd_port);
+        if (a_.ipc == "shm") {
+#ifndef _WIN32
+            shm_.reset(new shmipc::Region());
+            std::string err;
+            if (!shm_->create(a_.shm_name, err))
+                throw std::runtime_error("shm: " + err);
+            shm_->set_schema(ipcv1::SCHEMA_HASH);
+            shm_->set_state(state_);
+            shm_->set_ready(true);
+            has_client_ = true;
+#else
+            throw std::runtime_error("shm 仅支持 Linux/POSIX");
+#endif
+        } else {
+            udp_ = net::udp_bind(a_.cmd_port);
+        }
         dt_us_ = static_cast<int64_t>(1e6 / a_.hz);
         tele_every_ = std::max(1, static_cast<int>(
                                       std::llround(a_.hz / a_.telemetry_hz)));
+        status_every_ = std::max(1, static_cast<int>(
+                                      std::llround(a_.hz / a_.status_hz)));
         target_.assign(static_cast<size_t>(a_.axes), 0);
     }
 
     ~ReferenceRt() {
+#ifndef _WIN32
+        if (shm_) shm_->close();
+#endif
         net::close_socket(udp_);
         bus_->close();
     }
@@ -125,9 +161,13 @@ public:
             drain();
             auto now = Clock::now();
             if (now < next) {
-                auto wait = std::chrono::duration_cast<std::chrono::milliseconds>(
-                    next - now).count();
-                net::sleep_ms(static_cast<int>(std::min<int64_t>(wait, 2)));
+                if (a_.ipc == "shm" || a_.hz >= 500) {
+                    sleep_until_tp(next);
+                } else {
+                    auto wait = std::chrono::duration_cast<std::chrono::milliseconds>(
+                        next - now).count();
+                    net::sleep_ms(static_cast<int>(std::min<int64_t>(wait, 2)));
+                }
                 continue;
             }
             tick(now);
@@ -140,7 +180,32 @@ public:
     }
 
 private:
+    static void sleep_until_tp(const Clock::time_point& tp) {
+#ifndef _WIN32
+        auto d = std::chrono::duration_cast<std::chrono::nanoseconds>(
+            tp - Clock::now()).count();
+        if (d <= 0) return;
+        timespec ts{};
+        ts.tv_sec = static_cast<time_t>(d / 1000000000);
+        ts.tv_nsec = static_cast<long>(d % 1000000000);
+        clock_nanosleep(CLOCK_MONOTONIC, 0, &ts, nullptr);
+#else
+        auto ms = std::chrono::duration_cast<std::chrono::milliseconds>(
+            tp - Clock::now()).count();
+        net::sleep_ms(static_cast<int>(std::max<int64_t>(ms, 0)));
+#endif
+    }
+
     void send_msg(const ipcv1::Message& m) {
+        if (a_.ipc == "shm") {
+#ifndef _WIN32
+            if (!shm_) return;
+            auto raw = ipcv1::encode(m);
+            if (m.type == ipcv1::TELEMETRY) shm_->write_telemetry(raw);
+            else if (m.type == ipcv1::EVENT) shm_->write_event(raw);
+#endif
+            return;
+        }
         if (!has_client_) return;
         auto raw = ipcv1::encode(m);
         net::udp_sendto(udp_, raw.data(), raw.size(), client_);
@@ -178,6 +243,9 @@ private:
     void set_state(uint16_t s) {
         if (state_ == s) return;
         state_ = s;
+#ifndef _WIN32
+        if (shm_) shm_->set_state(s);
+#endif
         send_event(ipcv1::EV_STATE_CHANGE, s);
         if (!a_.quiet)
             std::cerr << "[rt_cpp] state -> " << s << "\n";
@@ -272,6 +340,27 @@ private:
     }
 
     void drain() {
+        if (a_.ipc == "shm") {
+#ifndef _WIN32
+            if (!shm_) return;
+            std::vector<uint8_t> buf;
+            if (!shm_->read_command(buf)) return;
+            try {
+                auto m = ipcv1::decode(buf.data(), buf.size());
+                if (m.type == ipcv1::COMMAND) {
+                    if (has_cmd_msg_ && m.seq == last_cmd_msg_seq_)
+                        return;               // 槽里还是上一条，不刷新新鲜度
+                    last_cmd_msg_seq_ = m.seq;
+                    has_cmd_msg_ = true;
+                }
+                sockaddr_in zero{};
+                handle(m, zero);
+            } catch (const std::exception&) {
+                // 非法消息：丢弃；生产实现应计数并 fail-closed
+            }
+#endif
+            return;
+        }
         uint8_t buf[4096];
         for (;;) {
             sockaddr_in addr{};
@@ -303,8 +392,16 @@ private:
             }
         }
 
-        auto st = bus_->status();
+        if (cycle_ % status_every_ == 0 || !has_status_) {
+            cached_st_ = bus_->status();
+            has_status_ = true;
+        }
+        const auto& st = cached_st_;
         if (enabled_ && !st.valid) fault(ipcv1::FAULT_BUS_LOSS);
+
+#ifndef _WIN32
+        if (shm_) shm_->set_heartbeat(net::mono_ns());
+#endif
 
         if (has_client_ && cycle_ % tele_every_ == 0) {
             ipcv1::Message m;
@@ -343,15 +440,24 @@ private:
             send_msg(m);
         }
 
-        if (has_client_ && now - last_hello_ > std::chrono::seconds(1))
+        if (a_.ipc != "shm" && has_client_ &&
+            now - last_hello_ > std::chrono::seconds(1))
             send_hello();
     }
 
     Args a_;
     std::unique_ptr<bus::Bus> bus_;
+#ifndef _WIN32
+    std::unique_ptr<shmipc::Region> shm_;
+#endif
     socket_t udp_ = BAD_SOCKET;
     sockaddr_in client_{};
     bool has_client_ = false;
+    bus::BusState cached_st_{};
+    bool has_status_ = false;
+    int status_every_ = 1;
+    uint32_t last_cmd_msg_seq_ = 0;
+    bool has_cmd_msg_ = false;
     uint16_t state_ = ipcv1::STATE_INIT;
     uint32_t fault_ = 0;
     bool enabled_ = false;
@@ -412,8 +518,12 @@ int main(int argc, char** argv) {
             if (!bus->open(err))
                 throw std::runtime_error("总线打开失败：" + err);
             ReferenceRt rt(a, std::move(bus));
-            std::cerr << "[rt_cpp] 就绪 udp:" << a.cmd_port << " "
-                      << a.hz << " Hz（NOT production）\n";
+            if (a.ipc == "shm")
+                std::cerr << "[rt_cpp] 就绪 shm:/dev/shm/robotctl-" << a.shm_name
+                          << " " << a.hz << " Hz（NOT production）\n";
+            else
+                std::cerr << "[rt_cpp] 就绪 udp:" << a.cmd_port << " "
+                          << a.hz << " Hz（NOT production）\n";
             rt.run(a.duration);
         }
     } catch (const std::exception& e) {
