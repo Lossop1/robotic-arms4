@@ -7,7 +7,10 @@ C++/Rust 实时层的实现也必须跑同一组 test_vectors.json。
 """
 from __future__ import annotations
 
+import json
+import os
 import random
+import subprocess
 import sys
 from pathlib import Path
 
@@ -73,11 +76,38 @@ def check_bad_input():
     print("非法输入 fail-closed OK")
 
 
+def check_cpp():
+    """可选：如果 C++ 骨架已构建，用同一组冻结向量验收它。"""
+    exe = os.environ.get("RT_CPP_BIN")
+    if not exe:
+        for cand in (ROOT / "build" / "rt_cpp.exe", ROOT / "build" / "rt_cpp"):
+            if cand.exists():
+                exe = str(cand)
+                break
+    if not exe or not Path(exe).exists():
+        print("C++ 实现未构建，跳过（build/rt_cpp[.exe]）")
+        return
+    data = json.loads((ROOT / "contracts" / "ipc" / "v1" / "test_vectors.json")
+                      .read_text(encoding="utf-8"))
+    for case in data["cases"]:
+        p = subprocess.run([exe, "--selftest", case["hex"]], capture_output=True)
+        got = p.stdout.decode("ascii", "replace").strip()
+        if p.returncode != 0 or got != case["hex"].lower():
+            raise SystemExit(f"C++ valid 向量失败：{case['name']} rc={p.returncode}")
+    for case in data["invalid"]:
+        p = subprocess.run([exe, "--selftest", case["hex"]], capture_output=True)
+        if p.returncode == 0:
+            raise SystemExit(f"C++ 接受了非法向量：{case['name']}")
+    print(f"C++ IPC 向量 OK：{len(data['cases'])} valid + "
+          f"{len(data['invalid'])} invalid")
+
+
 def main():
     check_vectors()
     check_schema()
     check_max_axes()
     check_bad_input()
+    check_cpp()
     print("结果: OK")
     return 0
 

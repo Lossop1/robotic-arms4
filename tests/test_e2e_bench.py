@@ -60,16 +60,35 @@ def start_sim(cmd_port, sp_port):
     return p, env
 
 
-def start_rt(backend, deployment, env, cmd_port):
-    cmd = [sys.executable, str(ROOT / "tools" / "rt_ref.py"),
-           "--profile", str(ROOT / "tools" / "profiles" / "r4.json"),
-           "--axes", "3", "--cmd-port", str(cmd_port), "--duration", "30"]
-    if backend == "sim":
-        cmd += ["--transport", "tcp"]
+def start_rt(backend, deployment, env, cmd_port, rt_exe=None,
+             sim_cmd_port=None, sim_sp_port=None, profile=None):
+    if rt_exe:
+        cmd = [rt_exe, f"--cmd-port={cmd_port}", f"--axes={profile.n}",
+               f"--counts-per-deg={profile.counts_per_deg}",
+               "--q-min=" + ",".join(str(j.q_min_deg) for j in profile.joints),
+               "--q-max=" + ",".join(str(j.q_max_deg) for j in profile.joints),
+               "--sign=" + ",".join(str(j.sign) for j in profile.joints),
+               "--offset=" + ",".join(str(j.offset_deg) for j in profile.joints),
+               f"--margin={profile.safety.q_margin_deg}",
+               "--hz=200", "--telemetry-hz=50", "--timeout-ms=50",
+               "--duration=30"]
+        if backend == "sim":
+            cmd += ["--bus=tcp", f"--sim-cmd-port={sim_cmd_port}",
+                    f"--sim-sp-port={sim_sp_port}"]
+        else:
+            if not deployment:
+                raise SystemExit("--backend emaster 需要 --deployment")
+            cmd += ["--bus=unix", f"--deployment={deployment}"]
     else:
-        if not deployment:
-            raise SystemExit("--backend emaster 需要 --deployment")
-        cmd += ["--transport", "unix", "--deployment", deployment]
+        cmd = [sys.executable, str(ROOT / "tools" / "rt_ref.py"),
+               "--profile", str(ROOT / "tools" / "profiles" / "r4.json"),
+               "--axes", "3", "--cmd-port", str(cmd_port), "--duration", "30"]
+        if backend == "sim":
+            cmd += ["--transport", "tcp"]
+        else:
+            if not deployment:
+                raise SystemExit("--backend emaster 需要 --deployment")
+            cmd += ["--transport", "unix", "--deployment", deployment]
     return subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
                             text=True, encoding="utf-8", errors="replace", env=env)
 
@@ -119,7 +138,13 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--backend", choices=["sim", "emaster"], default="sim")
     ap.add_argument("--deployment")
+    ap.add_argument("--rt-exe", default=os.environ.get("RT_CPP_BIN"),
+                    help="C++ 实时层可执行文件；不给则用 Python rt_ref")
     args = ap.parse_args()
+    if args.rt_exe:
+        if not Path(args.rt_exe).exists():
+            raise SystemExit(f"--rt-exe 不存在：{args.rt_exe}")
+        args.rt_exe = str(Path(args.rt_exe).resolve())
 
     sim = rt = None
     link = None
@@ -129,13 +154,15 @@ def main():
         sim_cmd, sim_sp = free_tcp_ports(2)
         rt_cmd = free_udp_port()
         print(f"ports: sim={sim_cmd}/{sim_sp} rt-udp={rt_cmd}")
+        profile = RobotProfile.load(DEFAULT_PROFILE).with_overrides(axes=3)
         if args.backend == "sim":
             sim, env = start_sim(sim_cmd, sim_sp)
             time.sleep(1.5)
-        rt = start_rt(args.backend, args.deployment, env, rt_cmd)
+        rt = start_rt(args.backend, args.deployment, env, rt_cmd,
+                      rt_exe=args.rt_exe, sim_cmd_port=sim_cmd,
+                      sim_sp_port=sim_sp, profile=profile)
         time.sleep(1.2)
 
-        profile = RobotProfile.load(DEFAULT_PROFILE).with_overrides(axes=3)
         link = RL.UdpRobotLink(profile, cmd_port=rt_cmd)
         link.connect()
         print("连接：state=%s pos=%s" % (link.state.state, link.state.pos_counts))
