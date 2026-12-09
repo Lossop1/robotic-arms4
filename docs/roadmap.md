@@ -31,7 +31,7 @@
 - Sim：全部门禁绿；共享内存 + 1 kHz 在香橙派 sim 上通过。
 - 真机：单次与 10 循环均通过；硬件已停，无 socket。
 - 已知：台架未标零，RT 关闭绝对限位；配置用正规 `config-runtime-triple`。
-- 门禁：统一为 `python tools/check.py`；GitHub Actions 已配置，待 push 后验证。
+- 门禁：统一为 `python tools/check.py`；GitHub Actions 已通过（run 48232652021）。
 
 ## 下一步
 
