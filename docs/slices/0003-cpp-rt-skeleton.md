@@ -1,6 +1,6 @@
 # Slice 0003 — C++ 实时层骨架
 
-- 状态：完成（Windows/MinGW + sim）；emaster Unix 分支待在香橙派编译/验收
+- 状态：完成（Windows/MinGW + sim；香橙派 aarch64 编译/向量通过）；emaster 运动验收待现场确认
 - 日期：2026-12-09
 - 契约：IPC v1（已冻结）
 
@@ -76,7 +76,11 @@ python3 tests/test_e2e_bench.py --backend emaster --deployment arm3-idle \
   - `build/rt_cpp.exe --selftest`：6 valid + 4 invalid 全部符合冻结向量；
   - `test_e2e_bench --backend sim --rt-exe build/rt_cpp.exe`：
     `jog J1 +2.0° -> +2.000°`，无 fault，CSV+sidecar 落盘，`结果: OK`。
-- 待办：在香橙派编译 Unix 分支并跑 `--backend emaster`（Slice 0004）。
+- 2026-12-09，香橙派 6plus（aarch64，g++ 13.3 / cmake 3.28）：
+  - `cmake -S rt -B rt/build -DCMAKE_BUILD_TYPE=Release` 编译通过；
+  - `RT_CPP_BIN=rt/build/rt_cpp python3 tests/test_ipc_contract.py`
+    → `6 valid + 4 invalid` 全部通过。
+- 待办：运动 e2e（`--backend emaster`）需要主站启动、关节固定和现场确认（Slice 0004）。
 
 ## Notes
 

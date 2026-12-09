@@ -32,8 +32,16 @@ FILES = [
     ("tools/profiles/r4.json", "profiles/r4.json"),
     ("tools/calibrations/r4-bench-unhomed.json", "calibrations/r4-bench-unhomed.json"),
     ("contracts/ipc/v1/ipc_v1.py", "contracts/ipc/v1/ipc_v1.py"),
+    ("contracts/ipc/v1/test_vectors.json", "contracts/ipc/v1/test_vectors.json"),
+    ("tests/test_ipc_contract.py", "tests/test_ipc_contract.py"),
+    ("rt/CMakeLists.txt", "rt/CMakeLists.txt"),
+    ("rt/src/ipc_v1.hpp", "rt/src/ipc_v1.hpp"),
+    ("rt/src/net.hpp", "rt/src/net.hpp"),
+    ("rt/src/bus.hpp", "rt/src/bus.hpp"),
+    ("rt/src/main.cpp", "rt/src/main.cpp"),
 ]
-DIRS = ["profiles", "calibrations", "contracts", "contracts/ipc", "contracts/ipc/v1"]
+DIRS = ["profiles", "calibrations", "contracts", "contracts/ipc", "contracts/ipc/v1",
+        "tests", "rt", "rt/src"]
 
 
 def _ensure_dir(sftp, path):
