@@ -1,0 +1,185 @@
+{
+  "contract": "robot-control/ipc",
+  "version": 1,
+  "schema_hash": "0xc1300260",
+  "cases": [
+    {
+      "name": "command_0",
+      "hex": "52434950010001000100000040420f000000000002000900300000004c6742d5393000006400000005000a00140008000000000000000000cf2bffff38fffffffbff0000000008000000000000000000",
+      "expect": {
+        "type": "command",
+        "seq": 1,
+        "t_mono_ns": 1000000,
+        "flags": 9,
+        "axes": [
+          {
+            "q_cmd_counts": 12345,
+            "dq_ff_counts_s": 100,
+            "tau_ff_permille": 5,
+            "kp": 10,
+            "kd": 20,
+            "mode": 8,
+            "flags": 0
+          },
+          {
+            "q_cmd_counts": -54321,
+            "dq_ff_counts_s": -200,
+            "tau_ff_permille": -5,
+            "kp": 0,
+            "kd": 0,
+            "mode": 8,
+            "flags": 0
+          }
+        ]
+      }
+    },
+    {
+      "name": "command_1",
+      "hex": "5243495001000100ffffffff00000000000000800000000000000000947f91a3",
+      "expect": {
+        "type": "command",
+        "seq": 4294967295,
+        "t_mono_ns": 9223372036854775808,
+        "flags": 0,
+        "axes": []
+      }
+    },
+    {
+      "name": "telemetry_2",
+      "hex": "52434950010002000700000080841e00000000000400000080000000620fbc4640e2010002000c000c0000000000000000000000fa0000000300000000000000e80300004c040000140000000f0000003712000008000000d007000034080000ecfffffff1ffffff371200000800000048f4ffffacf4ffff05000000010000003712000008000000a00f0000a00f000000000000000000003712000008000000",
+      "expect": {
+        "type": "telemetry",
+        "seq": 7,
+        "t_mono_ns": 2000000,
+        "info": {
+          "cycle": 123456,
+          "state": 2,
+          "wkc": 12,
+          "wkc_expect": 12,
+          "fault_code": 0,
+          "deadline_miss": 0,
+          "cmd_age_us": 250,
+          "ring_drops": 3
+        },
+        "axes": [
+          {
+            "pos_counts": 1000,
+            "target_counts": 1100,
+            "vel_counts_s": 20,
+            "torque_permille": 15,
+            "status_word": 4663,
+            "error_code": 0,
+            "mode": 8
+          },
+          {
+            "pos_counts": 2000,
+            "target_counts": 2100,
+            "vel_counts_s": -20,
+            "torque_permille": -15,
+            "status_word": 4663,
+            "error_code": 0,
+            "mode": 8
+          },
+          {
+            "pos_counts": -3000,
+            "target_counts": -2900,
+            "vel_counts_s": 5,
+            "torque_permille": 1,
+            "status_word": 4663,
+            "error_code": 0,
+            "mode": 8
+          },
+          {
+            "pos_counts": 4000,
+            "target_counts": 4000,
+            "vel_counts_s": 0,
+            "torque_permille": 0,
+            "status_word": 4663,
+            "error_code": 0,
+            "mode": 8
+          }
+        ]
+      }
+    },
+    {
+      "name": "telemetry_3",
+      "hex": "524349500100020008000000200b200000000000010000003800000056df956741e201000300030003000000110000000400000060ea00000c00000000000000000000000000000000000000000000000800118608000000",
+      "expect": {
+        "type": "telemetry",
+        "seq": 8,
+        "t_mono_ns": 2100000,
+        "info": {
+          "cycle": 123457,
+          "state": 3,
+          "wkc": 3,
+          "wkc_expect": 3,
+          "fault_code": 17,
+          "deadline_miss": 4,
+          "cmd_age_us": 60000,
+          "ring_drops": 12
+        },
+        "axes": [
+          {
+            "pos_counts": 0,
+            "target_counts": 0,
+            "vel_counts_s": 0,
+            "torque_permille": 0,
+            "status_word": 8,
+            "error_code": 34321,
+            "mode": 8
+          }
+        ]
+      }
+    },
+    {
+      "name": "hello_4",
+      "hex": "524349500100040000000000c0c62d00000000000000000020000000c06423a001000100600230c1100000000700000032000000e8030000e803000000000000",
+      "expect": {
+        "type": "hello",
+        "seq": 0,
+        "t_mono_ns": 3000000,
+        "min_version": 1,
+        "max_version": 1,
+        "schema_hash": 3241149024,
+        "max_axes": 16,
+        "capabilities": 7,
+        "command_timeout_ms": 50,
+        "telemetry_hz": 1000,
+        "rt_cycle_us": 1000
+      }
+    },
+    {
+      "name": "event_5",
+      "hex": "52434950010003000900000000093d000000000000000000100000003046fbf8010000001100000000093d0000000000",
+      "expect": {
+        "type": "event",
+        "seq": 9,
+        "t_mono_ns": 4000000,
+        "event_code": 1,
+        "detail": 17
+      }
+    }
+  ],
+  "invalid": [
+    {
+      "name": "bad_magic",
+      "hex": "42414421010001000100000040420f000000000002000900300000004c6742d5393000006400000005000a00140008000000000000000000cf2bffff38fffffffbff0000000008000000000000000000",
+      "error": "magic"
+    },
+    {
+      "name": "bad_version",
+      "hex": "52434950020001000100000040420f000000000002000900300000004c6742d5393000006400000005000a00140008000000000000000000cf2bffff38fffffffbff0000000008000000000000000000",
+      "error": "版本"
+    },
+    {
+      "name": "bad_crc",
+      "hex": "52434950010001000100000040420f000000000002000900300000004c6742d5393000006400000005000a00140008000000000000000000cf2bffff38fffffffbff00000000080000000000000000ff",
+      "error": "CRC"
+    },
+    {
+      "name": "truncated",
+      "hex": "52434950010001000100000040420f000000000002000900300000004c6742d5393000006400000005000a00140008000000000000000000cf2bffff38fffffffbff00000000080000000000000000",
+      "error": "长度"
+    }
+  ]
+}
