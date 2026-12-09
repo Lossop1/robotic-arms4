@@ -2,23 +2,14 @@
 
 ## 提交
 
-一次提交只做一件可独立验证的事。提交前必须过门禁：
+一次提交只做一件可独立验证的事。提交前跑：
 
 ```
-python tests/test_model.py
-python tests/test_ik.py
-python tests/test_traj.py
-python tests/test_tcp_ik.py
-python tests/test_arm_control.py
-python tests/test_generality.py
-python tests/test_ipc_contract.py
-python tests/test_status_adapter.py
-python tests/test_e2e_bench.py --backend sim
-python tools/validate_urdf.py --deep
-python src/robot/demos/run_all.py
+python tools/check.py
 ```
 
-任一失败不提交。门禁清单与判据以 README 第 5 节为准（`run_all` 已包含前三项）。
+任一失败不提交。`check.py` 构建 C++ 实时层并跑全部离线/仿真测试；
+硬件测试不在门禁内。
 
 ## 目录
 

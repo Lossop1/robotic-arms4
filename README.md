@@ -26,6 +26,7 @@
 ```
 pip install cadquery trimesh numpy scipy vtk fast-simplification matplotlib Pillow paramiko
 
+python tools/check.py                  # 一键门禁：构建 C++ + 离线/仿真测试
 python src/robot/demos/run_all.py      # 三组自检 + 三个 demo，图在 out/，约 40 s
 python tests/test_tcp_ik.py            # 纯 Python 逆解 vs r4ctl，2973 位形，3 s
 python tests/test_arm_control.py       # 状态机 / jog / 回零 / 限位开关，假主站，15 s
