@@ -75,6 +75,7 @@ def start_rt(backend, deployment, env, cmd_port):
 
 
 def write_capture(profile, link, path, backend):
+    path.parent.mkdir(parents=True, exist_ok=True)
     samples = link.samples
     if len(samples) < 2:
         raise RuntimeError("遥测样本不足")
