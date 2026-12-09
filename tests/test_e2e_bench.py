@@ -70,6 +70,7 @@ def start_rt(backend, deployment, env, cmd_port, rt_exe=None,
                "--sign=" + ",".join(str(j.sign) for j in profile.joints),
                "--offset=" + ",".join(str(j.offset_deg) for j in profile.joints),
                f"--margin={profile.safety.q_margin_deg}",
+               f"--homed={1 if profile.homed else 0}",
                "--hz=200", "--telemetry-hz=50", "--timeout-ms=50",
                "--duration=30"]
         if backend == "sim":

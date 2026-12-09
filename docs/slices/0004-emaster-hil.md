@@ -1,13 +1,13 @@
 # Slice 0004 — emaster 真机运动验收
 
-- 状态：进行中
+- 状态：完成（临时 HIL 配置；待补正式 idle 部署）
 - 日期：2026-12-09
 - 契约：IPC v1（已冻结）
 - 前置：Slice 0003（C++ 骨架已在香橙派 aarch64 编译并通过向量）
 
 ## Goal
 
-在香橙派 `arm3-idle`（3 从站，`bench-triple-slave`）上：
+在香橙派 `hil-arm3-idle`（3 从站，`bench-triple-slave`；临时 HIL 配置）上：
 
 ```
 C++ rt_cpp (unix emaster)  ← IPC v1/UDP ←  主机 RobotLink
@@ -30,22 +30,22 @@ enable → hold → jog(J1, +2°) → disable
 
 ```bash
 sudo emaster-scan enp49s0                     # 期望 slaves=3
-sudo env EMASTER_SETPOINT=1 setsid nohup timeout 180 \
+sudo env EMASTER_SETPOINT=1 setsid nohup timeout 240 \
   ~/ethercat-master/build/apps/master/emaster-master \
-  --config-dir ~/bench-runtime-lz --deployment arm3-idle \
-  > /tmp/arm3-idle.log 2>&1 &
+  --config-dir ~/config-runtime-hil --deployment hil-arm3-idle \
+  > /tmp/hil-arm3.log 2>&1 &
 ```
 
 外部实时层（香橙派）：
 
 ```bash
-cd ~/arm-tools && nohup ./rt/build/rt_cpp \
-  --bus=unix --deployment=arm3-idle --axes=3 \
+cd ~/arm-tools && setsid nohup ./rt/build/rt_cpp \
+  --bus=unix --deployment=hil-arm3-idle --axes=3 \
   --counts-per-deg=1274.311111 \
   --q-min=-170,-90,-135 --q-max=170,100,100 \
-  --sign=1,1,1 --offset=0,0,0 --margin=3 \
+  --sign=1,1,1 --offset=0,0,0 --margin=3 --homed=0 \
   --hz=200 --telemetry-hz=50 --timeout-ms=50 \
-  --cmd-port=47855 --duration=60 > /tmp/rt_cpp.log 2>&1 &
+  --cmd-port=47855 --duration=60 < /dev/null > /tmp/rt_cpp.log 2>&1 &
 ```
 
 主机侧验收：
@@ -61,6 +61,25 @@ python tests/test_e2e_bench.py --backend emaster --external-rt \
 pkill -f 'rt/build/rt_cpp'
 sudo pkill -INT -f 'emaster-master --config-dir'
 ```
+
+## 实机配置漂移与临时 HIL 配置
+
+`ethercat-master` 仍在迭代，这次实机遇到两个配置漂移：
+
+1. `~/bench-runtime-lz` 的 `arm3-idle` 是旧版配置：缺 `schema_version`、
+   `profile.0.assign_activate_sm`、`profile.0.is_sensor`；当前主站拒绝加载。
+2. 当前 `~/ethercat-master/config-runtime` 里没有 3 从站 idle 部署；
+   `orangepi-bench-triple-30deg` 自带 30° 运动方案，跑完会自然停机。
+
+临时做法（可回退）：
+
+- 复制当前 `config-runtime` 为 `~/config-runtime-hil`；
+- 把 `deployment.16` 改名为 `hil-arm3-idle`，
+  `motion_profile_id_present=false` 并移除 `motion_profile_id`；
+- 主站以 `hil-arm3-idle` 启动，保持 `Idle (no external input, holding initial position)`。
+
+正式修复应在 master 的配置源/生成器里增加一个 3 从站 idle 部署，
+不要长期依赖这份手工副本。
 
 ## Out of scope
 
@@ -87,4 +106,15 @@ sudo pkill -INT -f 'emaster-master --config-dir'
 
 ## Acceptance record
 
-- 待填。
+- 2026-12-09，香橙派 `hil-arm3-idle`（3 从站）：
+  - 预检：`state=4 enabled=1 wkc=9/9`，位置 `[199181, 156285, 267743]`；
+  - e2e：`state init→idle→enabled→idle`，J1 `+2.0° -> +2.080°`，无 fault；
+  - CSV：89 行，J1 实测 `+2657 counts = +2.085°`；
+  - sidecar：`schema 2 / r4 / r4-bench-unhomed`，`profile_sha256` 已记录；
+  - RT 日志：`state -> 1 / 2 / 1`，无 FAULT；
+  - 主站日志：安全停止并恢复 INIT；停机分类 `BUS_LINK_DROPPED`，整帧缺失 1 次
+    （各站仍应答，控制结果正常）。
+- 首轮失败与修复：RT 在未标零台架上按绝对角判限位，`enable` 即触发
+  `FAULT_LIMIT(0x200)`；C++ RT 增加 `--homed`，未标零时不判绝对限位
+  （保留看门狗/总线丢失），随后通过。
+- 待办：在 master 配置源里补正式 3 从站 idle 部署；重复运行/长时间循环。

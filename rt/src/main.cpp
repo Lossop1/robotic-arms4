@@ -36,6 +36,7 @@ struct Args {
     double telemetry_hz = 50.0;
     double timeout_ms = 50.0;
     double duration = 60.0;
+    bool homed = false;          // 未标零时绝对角无意义，不判绝对限位
     bool quiet = false;
     std::string selftest;
 };
@@ -78,6 +79,7 @@ Args parse_args(int argc, char** argv) {
         else if (k == "telemetry-hz") a.telemetry_hz = std::stod(v);
         else if (k == "timeout-ms") a.timeout_ms = std::stod(v);
         else if (k == "duration") a.duration = std::stod(v);
+        else if (k == "homed") a.homed = (v != "0" && v != "false");
         else if (k == "quiet") a.quiet = (v != "0");
         else throw std::runtime_error("未知参数：--" + k);
     }
@@ -192,6 +194,7 @@ private:
     }
 
     bool limits_ok(const std::vector<int32_t>& counts) const {
+        if (!a_.homed) return true;   // 未标零：绝对角无物理意义，不判绝对限位
         for (int i = 0; i < a_.axes; ++i) {
             double q = (counts[static_cast<size_t>(i)] / a_.counts_per_deg -
                         a_.offset[i]) * a_.sign[i];
