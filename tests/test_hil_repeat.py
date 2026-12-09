@@ -34,6 +34,8 @@ def main():
     ap.add_argument("--profile", default=str(DEFAULT_PROFILE))
     ap.add_argument("--axes", type=int, default=3)
     ap.add_argument("--tol-deg", type=float, default=0.25)
+    ap.add_argument("--settle-tol", type=float, default=0.05,
+                    help="jog 停稳判据（度）")
     ap.add_argument("--out", default=str(ROOT / "out" / "hil_repeat.csv"))
     args = ap.parse_args()
 
@@ -48,9 +50,11 @@ def main():
         link.enable()
         for i in range(1, args.cycles + 1):
             q_start = link.position_deg()
-            d_plus = link.jog(args.axis, +args.deg, seconds=0.6)
+            d_plus = link.jog(args.axis, +args.deg, seconds=0.6,
+                              settle_tol_deg=args.settle_tol)
             q_plus = link.position_deg()
-            d_minus = link.jog(args.axis, -args.deg, seconds=0.6)
+            d_minus = link.jog(args.axis, -args.deg, seconds=0.6,
+                               settle_tol_deg=args.settle_tol)
             q_end = link.position_deg()
             row = dict(cycle=i, plus_deg=d_plus, minus_deg=d_minus,
                        net_drift_deg=q_end[args.axis - 1] - q_start[args.axis - 1],
@@ -117,6 +121,7 @@ def main():
         deg=args.deg,
         cycles=args.cycles,
         tolerance_deg=args.tol_deg,
+        settle_tol_deg=args.settle_tol,
         stats=stats,
         software=BC.software_info(),
         csv=out.name,

@@ -191,7 +191,7 @@ class UdpRobotLink:
             last = cur
         return False
 
-    def jog(self, axis, deg, seconds=0.5):
+    def jog(self, axis, deg, seconds=0.5, settle_tol_deg=0.1):
         if not (1 <= axis <= self.n):
             raise LinkError(f"轴 {axis} 不在这台机器上")
         i = axis - 1
@@ -208,7 +208,7 @@ class UdpRobotLink:
             self._send(ipc.CMD_ENABLE)
             self._drain(0.02)
         self._target = cg
-        if not self._wait_near(i, q_goal[i]):
+        if not self._wait_near(i, q_goal[i], tol=settle_tol_deg):
             print(f"注意：J{axis} 3 s 内未到 {q_goal[i]:.3f}°（当前 "
                   f"{self.position_deg()[i]:.3f}°）")
         return self.position_deg()[i] - q0[i]
