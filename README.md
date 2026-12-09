@@ -175,7 +175,7 @@ C++20 实时层：1 kHz 现场总线 / 伺服 / 安全联锁
 - `docs/ipc-v1.md`：消息布局与语义；参考实现 `contracts/ipc/v1/ipc_v1.py`。
 - `docs/adr/0001-two-language-control-stack.md`：语言与分层决策。
 - `docs/adr/0002-emaster-as-versioned-adapter.md`：`ethercat-master` 仍在迭代，只做受控适配器；Python 不解析它的协议。
-- `rt/`：C++ 实时层骨架（Phase 0）；构建与验收见 `docs/slices/0003-cpp-rt-skeleton.md`。
+- `rt/`：C++ 实时层骨架（Phase 0）；构建见 `rt/CMakeLists.txt`。
 
 契约测试双语言共用同一组字节向量：`python tests/test_ipc_contract.py`。
 
